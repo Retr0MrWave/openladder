@@ -1,0 +1,20 @@
+{% extends '_base.html' %}
+
+{% block css %}
+    <style>
+        * {
+            font-family: "Gabarito", sans-serif;
+        }
+    </style>
+{% endblock %}
+
+{% block title %} Home {% endblock %}
+{% block body %}
+    {% include '_nav.html' with pagename="Home" %}
+    <div class="container">
+        <h1>Welcome home, {{ user_first_name|default:"User" }}! 👋</h1>
+        <hr>
+        <h4>Sorry, nothing to show here.</h4>
+    </div>
+
+{% endblock %}
