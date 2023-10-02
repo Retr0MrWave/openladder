@@ -1,1 +1,2 @@
 Django~=5.0a1
+mysqlclient~=2.2.0
