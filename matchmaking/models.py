@@ -1,3 +1,48 @@
 from django.db import models
+from django.conf import settings
 
-# Create your models here.
+
+class Game(models.Model):
+    game_id = models.AutoField(primary_key=True)
+    game_name = models.CharField(max_length=15)
+    field1_name = models.CharField(max_length=15)
+    field2_name = models.CharField(max_length=15)
+    field3_name = models.CharField(max_length=15)
+
+
+class Rating(models.Model):
+    rating_id = models.AutoField(primary_key=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    game = models.ForeignKey(Game, on_delete=models.CASCADE)
+    mu = models.FloatField()
+    sigma = models.FloatField()
+
+
+class Queue(models.Model):
+    queue_id = models.AutoField(primary_key=True)
+    game = models.ForeignKey(Game, on_delete=models.CASCADE)
+    queue_name = models.CharField(max_length=15)
+    match_format = models.CharField(max_length=15)
+
+
+class Match(models.Model):
+    match_id = models.AutoField(primary_key=True)
+    queue = models.ForeignKey(Queue, on_delete=models.CASCADE)
+    timestamp = models.DateTimeField()
+
+
+class Score(models.Model):
+    score_id = models.AutoField(primary_key=True)
+    match = models.ForeignKey(Match, on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    team = models.IntegerField()
+    score = models.IntegerField()
+    stat1 = models.FloatField()
+    stat2 = models.FloatField()
+    stat3 = models.FloatField()
+
+
+class Ticket(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.CASCADE)
+    queue = models.ForeignKey(Queue, on_delete=models.CASCADE)
+    timestamp = models.DateTimeField()
