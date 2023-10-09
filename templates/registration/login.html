@@ -15,7 +15,7 @@
 
 {% block body %}
 <div class="container mt-5">
-    <div class="matchmaking-title" style="display: inline-block"><h1>Matchmaking CS | Ilia</h1></div>
+    <div class="matchmaking-title" style="display: inline-block"><h1>Matchmaking CS</h1></div>
     <hr>
 
     {% if form.errors %}
@@ -52,5 +52,10 @@
     <input class="btn btn-success" type="submit" value="Login">
     <input type="hidden" name="next" value="{{ next }}">
     </form>
+    <hr>
+
+    <p>
+        Don't have an account? Register <a href="../register/">here</a>
+    </p>
 </div>
 {% endblock %}

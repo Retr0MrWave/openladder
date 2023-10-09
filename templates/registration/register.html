@@ -1,0 +1,57 @@
+{% extends "_base.html" %}
+
+{% block css %}
+<style>
+    .matchmaking-title {
+        background: -webkit-linear-gradient(45deg, #c2e59c, #64b3f4);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+    }
+    * {
+        font-family: "Gabarito", sans-serif;
+    }
+</style>
+{% endblock %}
+
+{% block body %}
+<div class="container mt-5">
+    <div class="matchmaking-title" style="display: inline-block"><h1>Matchmaking CS</h1></div>
+    <hr>
+
+    <div>
+        {% if next %}
+            {% if user.is_authenticated %}
+            <p>Your account doesn't have access to this page. To proceed,
+            please login with an account that has access.</p>
+            {% else %}
+            <h3>Please log in to access project.</h3>
+            {% endif %}
+        {% endif %}
+    </div>
+
+    <form method="post" action="">
+    {% csrf_token %}
+        <div class="form-group">
+            {% for field in form %}
+                <div class="mb-3">
+                    <label for="{{ field.id_for_label }}" class="form-label">{{ field.label_tag }}</label>
+                    <input class="form-control"
+                           id="{{ field.id_for_label }}"
+                           maxlength="30"
+                           name="{{ field.html_name }}"
+                           value="{{ field.field.value }}"
+                           type="{% if field.html_name == 'password1' or field.html_name == 'password2' %}password{% else %}text{% endif %}" />
+                    {{ field.errors }}
+                </div>
+            {% endfor %}
+        </div>
+
+    <input class="btn btn-success" type="submit" value="Register">
+    <input type="hidden" name="next" value="{{ next }}">
+    </form><hr>
+
+    <p>
+        Already have an account? Log in <a href="../login/">here</a>
+    </p>
+</div>
+{% endblock %}
