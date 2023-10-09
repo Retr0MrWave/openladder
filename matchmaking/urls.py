@@ -9,9 +9,9 @@ from django.contrib.auth import views as auth_views
 
 urlpatterns = [
     path('', views.homepage),
-    path('home/', views.homepage),
+    path('home/', views.homepage, name='home'),
     path('accounts/', include('django.contrib.auth.urls')),
-    path('accounts/register/', views.register),
+    path('accounts/register/', views.register, name='register'),
     path('accounts/profile/', RedirectView.as_view(url='/')),
-    path('logout/', auth_views.LogoutView.as_view(template_name="registration/logout.html"))
+    path('logout/', auth_views.LogoutView.as_view(template_name="registration/logout.html"), name='logout')
 ] + static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)

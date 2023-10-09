@@ -1,21 +1,8 @@
 {% extends "_base.html" %}
 
-{% block css %}
-<style>
-    .matchmaking-title {
-        background: -webkit-linear-gradient(45deg, #c2e59c, #64b3f4);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-    }
-    * {
-        font-family: "Gabarito", sans-serif;
-    }
-</style>
-{% endblock %}
-
 {% block body %}
 <div class="container mt-5">
-    <div class="matchmaking-title" style="display: inline-block"><h1>Matchmaking CS</h1></div>
+    <div class="logo-gradient" style="display: inline-block"><h1>Matchmaking CS</h1></div>
     <hr>
 
     {% if form.errors %}
@@ -55,7 +42,7 @@
     <hr>
 
     <p>
-        Don't have an account? Register <a href="../register/">here</a>
+        Don't have an account? Register <a href="{% url 'register' %}">here</a>
     </p>
 </div>
 {% endblock %}
