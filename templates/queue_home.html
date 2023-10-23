@@ -1,0 +1,20 @@
+{% extends '_base.html' %}
+
+{% block css %}
+    <style>
+        * {
+            font-family: "Gabarito", sans-serif;
+        }
+    </style>
+{% endblock %}
+
+{% block title %} Home {% endblock %}
+{% block body %}
+    {% include '_nav.html' with pagename="Matchmaking" %}
+    <div class="container">
+        <h1>{{ game.game_name }} {{ queue.queue_name }}</h1>
+        <hr>
+        <p> Under construction 🏗️ </p>
+    </div>
+
+{% endblock %}

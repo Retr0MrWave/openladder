@@ -13,5 +13,9 @@ urlpatterns = [
     path('accounts/', include('django.contrib.auth.urls')),
     path('accounts/register/', views.register, name='register'),
     path('accounts/profile/', RedirectView.as_view(url='/')),
-    path('logout/', auth_views.LogoutView.as_view(template_name="registration/logout.html"), name='logout')
+    path('logout/', auth_views.LogoutView.as_view(template_name="registration/logout.html"), name='logout'),
+    path('matchmaking/games/', views.list_games),
+    path('matchmaking/<int:game_id>/', views.list_queues),
+    path('matchmaking/<int:game_id>/<int:queue_id>/', views.queue_view),
+    path('matchmaking/', RedirectView.as_view(url='/matchmaking/games/'))
 ] + static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)

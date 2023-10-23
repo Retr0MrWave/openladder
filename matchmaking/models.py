@@ -5,9 +5,9 @@ from django.conf import settings
 class Game(models.Model):
     game_id = models.AutoField(primary_key=True)
     game_name = models.CharField(max_length=15)
-    field1_name = models.CharField(max_length=15)
-    field2_name = models.CharField(max_length=15)
-    field3_name = models.CharField(max_length=15)
+    field1_name = models.CharField(max_length=15, blank=True)
+    field2_name = models.CharField(max_length=15, blank=True)
+    field3_name = models.CharField(max_length=15, blank=True)
 
 
 class Rating(models.Model):
@@ -37,9 +37,9 @@ class Score(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     team = models.IntegerField()
     score = models.IntegerField()
-    stat1 = models.FloatField()
-    stat2 = models.FloatField()
-    stat3 = models.FloatField()
+    stat1 = models.FloatField(null=True)
+    stat2 = models.FloatField(null=True)
+    stat3 = models.FloatField(null=True)
 
 
 class Ticket(models.Model):

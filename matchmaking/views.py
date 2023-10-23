@@ -3,6 +3,7 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth import authenticate, login
 from django.contrib import messages
 from django.shortcuts import render, redirect
+from matchmaking.models import Game, Queue
 
 
 @login_required
@@ -28,3 +29,33 @@ def register(request):
 
     context = {'form': form}
     return render(request, 'registration/register.html', context)
+
+
+class ListItem:
+    def __init__(self, url, text):
+        self.url = url
+        self.text = text
+
+
+def list_games(request):
+    games = list(Game.objects.all())
+    itemlist = []
+    for game in games:
+        itemlist.append(ListItem('/matchmaking/{}/'.format(game.game_id), game.game_name))
+    title = 'Select a game'
+    return render(request, 'list.html', locals())
+
+
+def list_queues(request, game_id):
+    queues = list(Queue.objects.filter(game_id=game_id))
+    itemlist = []
+    for queue in queues:
+        itemlist.append(ListItem('/matchmaking/{}/{}/'.format(queue.game_id, queue.queue_id), queue.queue_name))
+    title = 'Select ' + Game.objects.get(game_id=game_id).game_name + ' queue'
+    return render(request, 'list.html', locals())
+
+
+def queue_view(request, game_id, queue_id):
+    game = Game.objects.get(game_id=game_id)
+    queue = Queue.objects.get(queue_id=queue_id)
+    return render(request, 'queue_home.html', locals())
