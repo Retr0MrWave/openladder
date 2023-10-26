@@ -90,6 +90,13 @@ def start_queueing(request):
 
 
 @login_required
+def stop_queueing(request):
+    if Ticket.objects.filter(user_id=request.user.id).exists():
+        Ticket.objects.filter(user_id=request.user.id).delete()
+
+    return redirect(reverse('status'))
+
+@login_required
 def queue_status(request):
     is_queueing = Ticket.objects.filter(user=request.user).exists()
     if is_queueing:

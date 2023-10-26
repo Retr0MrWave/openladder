@@ -9,6 +9,10 @@
         {% if is_queueing %}
             <p> Looking for a {{ queue_full_name }} match since {{ timestamp }} </p>
             <!-- TODO: make a JS count-up timer instead of since -->
+
+            <form action="/matchmaking/stop_queueing">
+                <button type="submit">Stop queuing</button>
+            </form>
         {% else %}
             <p> You can start looking for a match <a href="/matchmaking">here</a> </p>
         {% endif %}
