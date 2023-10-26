@@ -6,7 +6,9 @@
     <div class="container">
         <h1>{{ game.game_name }} {{ queue.queue_name }}</h1>
         <hr>
-        <p> Under construction 🏗️ </p>
+        <form action="/matchmaking/start_queueing">
+            <button name="queue_id" type="submit" value="{{ queue.queue_id }}">Start queuing</button>
+        </form>
     </div>
 
 {% endblock %}
