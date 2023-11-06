@@ -1,0 +1,23 @@
+{% extends '_base.html' %}
+{% load static %}
+
+{% block load_css %}
+    <link rel="stylesheet" href="{% static 'css/queue_list.css' %}"/>
+{% endblock %}
+{% block load_js %}
+    <script type="text/javascript" src="{% static 'js/matchmaking/matchmaking.js' %}"></script>
+{% endblock %}
+{% block title %} Home {% endblock %}
+
+{% block body %}
+    {% include '_nav.html' with pagename="Matchmaking" %}
+    {% include '_mm_status.html' %}
+    <div class="container">
+        <h1>{{ title }}</h1>
+        <hr>
+        {% for queue in queue_list %}
+            {% include 'matchmaking/queue/single_queue.html' %}
+        {% endfor %}
+    </div>
+
+{% endblock %}

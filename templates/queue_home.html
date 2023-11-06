@@ -7,6 +7,7 @@
     <div class="container">
         <h1>{{ game.game_name }} {{ queue.queue_name }}</h1>
         <hr>
+        <button type="button" class="btn btn-success" onclick="start_queueing({{ queue.queue_id }})">Start queueing</button>
         <form action="/matchmaking/start_queueing">
             <button name="queue_id" type="submit" value="{{ queue.queue_id }}">Start queuing</button>
         </form>
