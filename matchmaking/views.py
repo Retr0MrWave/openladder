@@ -2,9 +2,10 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth import authenticate, login
 from django.contrib import messages
-from django.shortcuts import render, redirect, reverse
+from django.shortcuts import render, redirect, reverse, HttpResponse
 from matchmaking.models import Game, Queue, Ticket, Rating
 from datetime import datetime
+from matchmaking import matchmaker
 
 
 @login_required
@@ -96,6 +97,7 @@ def stop_queueing(request):
 
     return redirect(reverse('status'))
 
+
 @login_required
 def queue_status(request):
     is_queueing = Ticket.objects.filter(user=request.user).exists()
@@ -104,3 +106,9 @@ def queue_status(request):
         timestamp = ticket.timestamp
         queue_full_name = '{} {}'.format(ticket.queue.game.game_name, ticket.queue.queue_name)
     return render(request, 'queue_status.html', locals())
+
+
+@login_required
+def mm_tick(request):
+    matchmaker.tick()
+    return HttpResponse(status=204)

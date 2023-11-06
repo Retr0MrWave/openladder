@@ -1,0 +1,120 @@
+import trueskill
+from matchmaking.models import Queue, Ticket, Rating, Match, Score
+from datetime import *
+
+
+MAX_WAIT_TIME = timedelta(minutes=1)
+
+
+class Player:
+    def __init__(self, user: Ticket.user, rating: trueskill.Rating):
+        self.user = user
+        self.rating = rating
+
+
+def split_format(format):
+    num_players_per_match = 0
+    team_sizes = []
+    for p in format.split(','):
+        num_players_per_match += int(p)
+        team_sizes.append(int(p))
+    return num_players_per_match, team_sizes
+
+
+def get_ratings(tickets):
+    players = []
+    for ticket in tickets:
+        mu = Rating.objects.get(user=ticket.user, game=ticket.queue.game).mu
+        sigma = Rating.objects.get(user=ticket.user, game=ticket.queue.game).sigma
+        players.append(Player(user=ticket.user, rating=trueskill.Rating(mu, sigma)))
+    return players
+
+
+def fair_sort(players):
+    players.sort(key=lambda player: player.rating.mu)
+    _len = len(players)
+    new_players = []
+    for i in range(_len//2):
+        new_players.append(players[i])
+        new_players.append(players[_len-i-1])
+    return new_players
+
+
+def split_into_teams(arr, team_sizes):
+    teams = []
+    current_index = 0
+    for team_size in team_sizes:
+        teams.append(arr[current_index:current_index+team_size])
+        current_index += team_size
+    return teams
+
+
+def enough_time_passed(players, quality):
+    for player in players:
+        player_timestamp = Ticket.objects.get(user=player.user).timestamp
+        now = datetime.now(timezone.utc)
+
+        if (now-player_timestamp)/MAX_WAIT_TIME < 1-quality:
+            return False
+    return True
+
+
+def create_scores(match, teams):
+    for i in range(len(teams)):
+        for player in teams[i]:
+            score = Score(match=match, user=player.user, team=i)
+            score.save()
+
+
+def delete_tickets(teams):
+    for team in teams:
+        for player in team:
+            Ticket.objects.get(user=player.user).delete()
+
+
+def tick():
+    new_matches = []
+
+    for queue in Queue.objects.all():
+        tickets = Ticket.objects.filter(queue=queue)
+        num_players = len(tickets)
+        num_players_per_match, team_sizes = split_format(queue.match_format)
+        print(queue.queue_name, num_players, num_players_per_match)
+
+        if num_players < num_players_per_match:
+            continue
+
+        players = fair_sort(get_ratings(tickets))
+
+        # Array of ratings only needed for trueskill.quality
+        ratings = [player.rating for player in players]
+
+        max_quality = -1
+        max_quality_match = []
+        for i in range(num_players-num_players_per_match+1):
+            match = split_into_teams(ratings[i:i+num_players_per_match], team_sizes)
+
+            quality = trueskill.quality(match)
+            print(quality)
+
+            if quality <= max_quality:
+                continue
+
+            if not enough_time_passed(players[i:i+num_players_per_match], quality):
+                continue
+
+            max_quality = quality
+            max_quality_match = split_into_teams(players[i:i+num_players_per_match], team_sizes)
+
+        if max_quality == -1:
+            continue
+
+        match = Match(queue=queue, timestamp=datetime.now(timezone.utc))
+        match.save()
+        create_scores(match, max_quality_match)
+        delete_tickets(max_quality_match)
+        print("MATCH FOUND!!!")
+
+        new_matches.append(match)
+
+    return new_matches

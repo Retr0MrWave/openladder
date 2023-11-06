@@ -18,7 +18,8 @@ urlpatterns = [
     path('matchmaking/<int:game_id>/', views.list_queues),
     path('matchmaking/<int:game_id>/<int:queue_id>/', views.queue_view),
     path('matchmaking/', RedirectView.as_view(url='/matchmaking/games/')),
-    path('matchmaking/start_queueing', views.start_queueing),
-    path('matchmaking/stop_queueing', views.stop_queueing),
-    path('matchmaking/queue_status', views.queue_status, name='status')
+    path('matchmaking/start_queueing/', views.start_queueing),
+    path('matchmaking/stop_queueing/', views.stop_queueing),
+    path('matchmaking/queue_status/', views.queue_status, name='status'),
+    path('api/mm/tick/', views.mm_tick)
 ] + static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)

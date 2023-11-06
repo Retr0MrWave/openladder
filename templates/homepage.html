@@ -3,6 +3,7 @@
 {% block title %} Home {% endblock %}
 {% block body %}
     {% include '_nav.html' with pagename="Home" %}
+    {% include '_mm_status.html' %}
     <div class="container">
         <h1>Welcome home, {{ user_first_name|default:"User" }}! 👋</h1>
         <hr>

@@ -3,6 +3,7 @@
 {% block title %} Home {% endblock %}
 {% block body %}
     {% include '_nav.html' with pagename="Matchmaking" %}
+    {% include '_mm_status.html' %}
     <div class="container">
         <h1>You are currently {% if not is_queueing %} not {% endif %} searching for a match</h1>
         <hr>

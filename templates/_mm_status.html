@@ -1,0 +1,24 @@
+{% load static %}
+{% load queue_status_tag %}
+
+{% queue_status user as qs %}
+{% if qs %}
+<script type="text/javascript">
+    function poll_mm() {
+        $.post('/api/mm/tick/', { csrfmiddlewaretoken: '{{ csrf_token }}' })
+    }
+
+    let intervalID
+    $(document).ready(function () {
+        poll_mm()
+        intervalID = setInterval(poll_mm, 2000)
+    })
+    $(window).on('unload', function () {
+        clearInterval(intervalID)
+        intervalID = 0
+    })
+</script>
+<div class="p-3 mb-3">
+    Searching for a match
+</div>
+{% endif %}
