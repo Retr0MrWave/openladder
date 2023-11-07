@@ -9,6 +9,17 @@ from datetime import datetime
 from matchmaking import matchmaker
 
 
+def api_view(func):
+    def wrapper(*args, **kwargs):
+        request = args[0]
+        if request.method != "POST":
+            return HttpResponse(status=400)
+        else:
+            return func(*args, **kwargs)
+
+    return wrapper
+
+
 @login_required
 def homepage(request):
     user_first_name = request.user.first_name
@@ -96,9 +107,10 @@ def queue_view(request, game_id, queue_id):
 
 
 @login_required
+@api_view
 def start_queueing(request):
-    if 'queue_id' in request.GET:
-        queue_id = int(request.GET['queue_id'])
+    if 'queue_id' in request.POST:
+        queue_id = int(request.POST['queue_id'])
         if Queue.objects.filter(queue_id=queue_id).exists():
             # Create a Rating object for this player for this game if it is missing
             if not Rating.objects.filter(user_id=request.user.id, game__queue__queue_id=queue_id).exists():
@@ -116,15 +128,16 @@ def start_queueing(request):
                                 queue_id=queue_id,
                                 timestamp=datetime.now())
             new_ticket.save()
-    return redirect(reverse('status'))
+    return HttpResponse(status=204)
 
 
 @login_required
+@api_view
 def stop_queueing(request):
     if Ticket.objects.filter(user_id=request.user.id).exists():
         Ticket.objects.filter(user_id=request.user.id).delete()
 
-    return redirect(reverse('status'))
+    return HttpResponse(status=204)
 
 
 @login_required
@@ -138,6 +151,7 @@ def queue_status(request):
 
 
 @login_required
+@api_view
 def mm_tick(request):
     matchmaker.tick()
     return HttpResponse(status=204)

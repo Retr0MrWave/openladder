@@ -9,7 +9,7 @@
             {% endif %}
         </div>
         <div class="float-end queue-start-container">
-            <button type="button" class="btn btn-success" onclick="start_queueing({{ queue.id }})">
+            <button type="button" class="btn btn-success" onclick="start_queueing({{ queue.id }}, '{{ csrf_token }}')">
                 Start queueing
             </button>
         </div>
