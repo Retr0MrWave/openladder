@@ -4,7 +4,7 @@ from django.contrib.auth import authenticate, login
 from django.contrib import messages
 from django.templatetags.static import static
 from django.shortcuts import render, redirect, reverse, HttpResponse
-from matchmaking.models import Game, Queue, Ticket, Rating, Score
+from matchmaking.models import *
 from datetime import datetime, timezone
 
 
@@ -161,3 +161,17 @@ def keep_alive(request):
         return HttpResponse(status=200, content_type='text/plain', content='found')
 
     return HttpResponse(status=200, content_type='text/plain', content='not_searching')
+
+
+@login_required
+def player_list(request, match_id):
+    match = Match.objects.get(match_id=match_id)
+    scores = Score.objects.filter(match=match)
+    teams = []
+    for score in scores:
+        if score.team >= len(teams):
+            teams.append([score.user])
+        else:
+            teams[score.team].append(score.user)
+
+    return render(request, 'matchmaking/match/player_list.html', locals())

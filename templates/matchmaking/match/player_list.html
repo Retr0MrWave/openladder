@@ -1,0 +1,20 @@
+{% extends '_base.html' %}
+
+{% block title %} Match {% endblock %}
+{% block body %}
+    {% include '_nav.html' with pagename="Match" %}
+    <div class="container">
+        <ol>
+        {% for team in teams %}
+            <li>
+                <ul>
+                    {% for user in team %}
+                        {{ user.username }}
+                    {% endfor %}
+                </ul>
+            </li>
+        {% endfor %}
+        </ol>
+    </div>
+
+{% endblock %}

@@ -19,6 +19,7 @@ urlpatterns = [
     path('matchmaking/<int:game_id>/<int:queue_id>/', views.queue_view),
     path('matchmaking/', RedirectView.as_view(url='/matchmaking/games/')),
     path('matchmaking/queue_status/', views.queue_status, name='status'),
+    path('matchmaking/match/<int:match_id>/', views.player_list),
     path('api/mm/start_queueing/', views.start_queueing),
     path('api/mm/stop_queueing/', views.stop_queueing),
     path('api/mm/keep_alive/', views.keep_alive)
