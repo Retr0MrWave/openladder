@@ -1,12 +1,17 @@
 {% load static %}
-{% load queue_status_tag %}
+<div class="p-3 mb-3 searching" style="display: none;">
+    Searching for a match
+</div>
+<div class="p-3 mb-3 found" style="display: none;">
+    Match found
+</div>
 
-{% queue_status user as qs %}
-{% if qs %}
 <script type="text/javascript">
-    /*
     function poll_mm() {
-        $.post('/api/mm/tick/', { csrfmiddlewaretoken: '{{ csrf_token }}' })
+        $.post('/api/mm/keep_alive/', { csrfmiddlewaretoken: '{{ csrf_token }}' }, function (data, status) {
+            $('.searching').toggle(status === 'success' && data === 'searching')
+            $('.found').toggle(status === 'success' && data === 'found')
+        })
     }
 
     let intervalID
@@ -18,9 +23,4 @@
         clearInterval(intervalID)
         intervalID = 0
     })
-    */
 </script>
-<div class="p-3 mb-3">
-    Searching for a match
-</div>
-{% endif %}

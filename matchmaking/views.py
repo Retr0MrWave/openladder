@@ -4,9 +4,8 @@ from django.contrib.auth import authenticate, login
 from django.contrib import messages
 from django.templatetags.static import static
 from django.shortcuts import render, redirect, reverse, HttpResponse
-from matchmaking.models import Game, Queue, Ticket, Rating
-from datetime import datetime
-from matchmaking import matchmaker
+from matchmaking.models import Game, Queue, Ticket, Rating, Score
+from datetime import datetime, timezone
 
 
 def api_view(func):
@@ -126,7 +125,8 @@ def start_queueing(request):
 
             new_ticket = Ticket(user=request.user,
                                 queue_id=queue_id,
-                                timestamp=datetime.now())
+                                timestamp=datetime.now(timezone.utc),
+                                upd_timestamp=datetime.now(timezone.utc))
             new_ticket.save()
     return HttpResponse(status=204)
 
@@ -152,6 +152,12 @@ def queue_status(request):
 
 @login_required
 @api_view
-def mm_tick(request):
-    matchmaker.tick()
-    return HttpResponse(status=204)
+def keep_alive(request):
+    if Ticket.objects.filter(user=request.user).exists():
+        Ticket.objects.get(user=request.user).upd_timestamp = datetime.now(timezone.utc)
+        return HttpResponse(status=200, content_type='text/plain', content='searching')
+
+    if Score.objects.filter(user=request.user, score__isnull=True).exists():
+        return HttpResponse(status=200, content_type='text/plain', content='found')
+
+    return HttpResponse(status=200, content_type='text/plain', content='not_searching')

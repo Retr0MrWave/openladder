@@ -1,5 +1,6 @@
 from django.db import models
 from django.conf import settings
+from datetime import datetime
 
 
 class Game(models.Model):
@@ -54,7 +55,8 @@ class Score(models.Model):
 class Ticket(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.CASCADE)
     queue = models.ForeignKey(Queue, on_delete=models.CASCADE)
-    timestamp = models.DateTimeField()
+    timestamp = models.DateTimeField(default=datetime.now)
+    upd_timestamp = models.DateTimeField(default=datetime.now)
 
     def __str__(self):
         return str(self.user)

@@ -7,6 +7,7 @@ import schedule
 
 
 MAX_WAIT_TIME = timedelta(minutes=1)
+KEEP_ALIVE_TIME = timedelta(seconds=30)
 
 
 class Player:
@@ -79,10 +80,12 @@ def tick():
     new_matches = []
 
     for queue in Queue.objects.all():
-        tickets = Ticket.objects.filter(queue=queue)
+        tickets = Ticket.objects.filter(queue=queue,
+                                        upd_timestamp__gte=datetime.now(timezone.utc)-KEEP_ALIVE_TIME)
+
         num_players = len(tickets)
         num_players_per_match, team_sizes = split_format(queue.match_format)
-        print(queue.queue_name, num_players, num_players_per_match)
+        # print(queue.queue_name, num_players, num_players_per_match)
 
         if num_players < num_players_per_match:
             continue
@@ -98,7 +101,7 @@ def tick():
             match = split_into_teams(ratings[i:i+num_players_per_match], team_sizes)
 
             quality = trueskill.quality(match)
-            print(quality)
+            # print(quality)
 
             if quality <= max_quality:
                 continue
@@ -116,7 +119,7 @@ def tick():
         match.save()
         create_scores(match, max_quality_match)
         delete_tickets(max_quality_match)
-        print("MATCH FOUND!!!")
+        # print("MATCH FOUND!!!")
 
         new_matches.append(match)
 

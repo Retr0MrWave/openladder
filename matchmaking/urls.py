@@ -21,5 +21,5 @@ urlpatterns = [
     path('matchmaking/queue_status/', views.queue_status, name='status'),
     path('api/mm/start_queueing/', views.start_queueing),
     path('api/mm/stop_queueing/', views.stop_queueing),
-    path('api/mm/tick/', views.mm_tick)
+    path('api/mm/keep_alive/', views.keep_alive)
 ] + static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
