@@ -71,7 +71,7 @@ def queue_status(request):
 
 
 @login_required
-def player_list(request, match_id):
+def match_room(request, match_id):
     match = Match.objects.get(match_id=match_id)
     scores = Score.objects.filter(match=match)
     teams = []
@@ -81,4 +81,10 @@ def player_list(request, match_id):
         else:
             teams[score.team].append(score.user)
 
-    return render(request, 'matchmaking/match/player_list.html', locals())
+    return render(request, 'matchmaking/match/match_room.html', locals())
+
+
+def found_match(request):
+    match_id = Match.objects.get(score__user=request.user, score__score__isnull=True).match_id
+
+    return redirect('/matchmaking/match/{}'.format(match_id))

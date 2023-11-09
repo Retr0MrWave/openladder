@@ -55,7 +55,7 @@ function stop_queueing() {
 }
 
 function go_to_match() {
-
+    window.location.href = '/matchmaking/found_match'
 }
 
 function get_static_url(path) {
@@ -80,7 +80,7 @@ function update_queueing_card(status) {
             'btn_click': () => stop_queueing(),
             'hide_timer': false
         },
-        'found': {
+        'match_found': {
             'text': 'Match found! - ',
             'btn': () => goToMatchBtn(),
             'img': get_static_url('img/Utility/multicolor/done.png'),
