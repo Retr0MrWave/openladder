@@ -1,0 +1,49 @@
+{% extends 'templates/_base.html' %}
+{% load static %}
+
+{% block title %} Matchmaking {% endblock %}
+
+{% block load_css %}
+    <link rel="stylesheet" href="{% static 'css/matchmaking.css' %}">
+{% endblock %}
+
+{% block body %}
+    {% include 'templates/_nav.html' with pagename="Matchmaking" %}
+    <div class="container">
+        {% include 'templates/_mm_status.html' %}
+        <h1>Matchmaking stats & history</h1>
+        <hr>
+        <div class="row">
+            <div class="col">
+                <div class="card card-body text-center mm-stat-card">
+                    <span class="fw-bolder fs-4" style="color: #ffe369">#1</span>
+                    <span class="mm-stat-card-subtext">rank</span>
+                </div>
+            </div>
+            <div class="col">
+                <div class="card card-body text-center mm-stat-card">
+                    <span class="fw-bolder fs-4">0</span>
+                    <span class="mm-stat-card-subtext">matches</span>
+                </div>
+            </div>
+            <div class="col">
+                <div class="card card-body text-center mm-stat-card">
+                    <span class="fw-bolder fs-4">0</span>
+                    <span class="mm-stat-card-subtext">requests</span>
+                </div>
+            </div>
+            <div class="col">
+                <div class="card card-body text-center mm-stat-card">
+                    <span class="fw-bolder fs-4">0</span>
+                    <span class="mm-stat-card-subtext">bitches</span>
+                </div>
+            </div>
+        </div>
+        <hr>
+        <div>
+            <h4>Your match history is empty! 🔍</h4>
+            <h6>Let's go find a new match?</h6>
+        </div>
+    </div>
+
+{% endblock %}

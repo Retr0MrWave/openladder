@@ -1,4 +1,4 @@
-import trueskill
+ import trueskill
 from matchmaking.models import Queue, Ticket, Rating, Match, Score
 from datetime import *
 import threading

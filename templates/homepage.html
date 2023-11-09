@@ -1,9 +1,8 @@
-{% extends '_base.html' %}
+{% extends 'templates/_base.html' %}
 
 {% block title %} Home {% endblock %}
 {% block body %}
-    {% include '_nav.html' with pagename="Home" %}
-    {% include '_mm_status.html' %}
+    {% include 'templates/_nav.html' with pagename="Home" %}
     <div class="container">
         <h1>Welcome home, {{ user_first_name|default:"User" }}! 👋</h1>
         <hr>

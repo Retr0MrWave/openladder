@@ -1,0 +1,80 @@
+import enum
+import json
+import time
+
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth import authenticate, login
+from django.contrib import messages
+from django.core import serializers
+from django.templatetags.static import static
+from django.shortcuts import render, redirect, reverse, HttpResponse
+from matchmaking.models import *
+from datetime import datetime, timezone
+from http import HTTPStatus
+from matchmaking import utility as util
+
+
+def api_view(func):
+    def wrapper(*args, **kwargs):
+        request = args[0]
+        if request.method != "POST":
+            return HttpResponse(HTTPStatus.BAD_REQUEST)
+        else:
+            return func(*args, **kwargs)
+
+    return wrapper
+
+
+@login_required
+def api_get_queue_data(request):
+    return HttpResponse(json.dumps(util.get_queueing_data(request, True)), content_type='application/json')
+
+
+@login_required
+@api_view
+def stop_queueing(request):
+    if Ticket.objects.filter(user_id=request.user.id).exists():
+        Ticket.objects.filter(user_id=request.user.id).delete()
+
+    return HttpResponse(HTTPStatus.NO_CONTENT)
+
+
+@login_required
+@api_view
+def start_queueing(request):
+    if 'queue_id' in request.POST:
+        print('start queueing', request)
+        queue_id = int(request.POST['queue_id'])
+        if Queue.objects.filter(queue_id=queue_id).exists():
+            # Create a Rating object for this player for this game if it is missing
+            if not Rating.objects.filter(user_id=request.user.id, game__queue__queue_id=queue_id).exists():
+                new_rating = Rating(user=request.user,
+                                    game=Queue.objects.get(queue_id=queue_id).game,
+                                    mu=25.000,
+                                    sigma=8.333)
+                new_rating.save()
+
+            # If player is already queueing, remove the old ticket
+            if Ticket.objects.filter(user_id=request.user.id).exists():
+                Ticket.objects.filter(user_id=request.user.id).delete()
+
+            new_ticket = Ticket(user=request.user,
+                                queue_id=queue_id,
+                                timestamp=datetime.now(timezone.utc),
+                                upd_timestamp=datetime.now(timezone.utc))
+            new_ticket.save()
+    return HttpResponse(HTTPStatus.NO_CONTENT)
+
+
+@login_required
+@api_view
+def keep_alive(request):
+    """
+    Refreshes ticket's timestamp to keep alive queueing session.
+    :param request: HttpRequest
+    :return: Current queueing status, *HOWEVER IT'S STRONGLY NOT RECOMMENDED TO USE THIS RESPONSE TO REFRESH DATA ON
+        INTERFACE, USE PERIODIC POLLING OF* ``api_get_queue_data()`` *INSTEAD*
+    """
+    return HttpResponse(status=HTTPStatus.OK, content_type='text/plain',
+                        content=util.get_and_update_ticket_status(request).value)

@@ -1,17 +1,13 @@
-{% extends '_base.html' %}
+{% extends 'templates/_base.html' %}
 {% load static %}
 
 {% block load_css %}
     <link rel="stylesheet" href="{% static 'css/games_list.css' %}"/>
 {% endblock %}
-{% block load_js %}
-    <script type="text/javascript" src="{% static 'js/matchmaking/matchmaking.js' %}"></script>
-{% endblock %}
 {% block title %} Home {% endblock %}
 
 {% block body %}
-    {% include '_nav.html' with pagename="Matchmaking" %}
-    {% include '_mm_status.html' %}
+    {% include 'templates/_nav.html' with pagename="Matchmaking" %}
     <div class="container">
         <h1>{{ title }}</h1>
         <hr>

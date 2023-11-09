@@ -8,8 +8,11 @@
                 <img src="{{ queue.icon_url }}" alt="match type" width="35px" height="35px">
             {% endif %}
         </div>
-        <div class="float-end queue-start-container">
-            <button type="button" class="btn btn-success" onclick="start_queueing({{ queue.id }}, '{{ csrf_token }}')">
+        <div class="float-end queue-start-container" id="queue-start-container-{{ queue.id }}">
+            <div class="spinner-border" role="status" style="display: none; width: 37px; height: 37px">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <button type="button" class="btn btn-success" onclick="start_queueing_and_redirect({{ queue.id }})">
                 Start queueing
             </button>
         </div>
