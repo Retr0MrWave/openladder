@@ -1,2 +1,2 @@
-# damn
-## (c) Nikita "ntainy" Kurokhtin, 2023
+# damn 
+## - (c) Nikita "ntainy" Kurokhtin, 2023
