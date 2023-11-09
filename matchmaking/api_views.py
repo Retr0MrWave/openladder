@@ -15,7 +15,7 @@ from http import HTTPStatus
 from matchmaking import utility as util
 
 
-def api_view(func):
+def post_only(func):
     def wrapper(*args, **kwargs):
         request = args[0]
         if request.method != "POST":
@@ -32,43 +32,45 @@ def api_get_queue_data(request):
 
 
 @login_required
-@api_view
+@post_only
 def stop_queueing(request):
     if Ticket.objects.filter(user_id=request.user.id).exists():
         Ticket.objects.filter(user_id=request.user.id).delete()
 
-    return HttpResponse(HTTPStatus.NO_CONTENT)
+    return HttpResponse(status=HTTPStatus.NO_CONTENT)
 
 
 @login_required
-@api_view
+@post_only
 def start_queueing(request):
-    if 'queue_id' in request.POST:
-        print('start queueing', request)
-        queue_id = int(request.POST['queue_id'])
-        if Queue.objects.filter(queue_id=queue_id).exists():
-            # Create a Rating object for this player for this game if it is missing
-            if not Rating.objects.filter(user_id=request.user.id, game__queue__queue_id=queue_id).exists():
-                new_rating = Rating(user=request.user,
-                                    game=Queue.objects.get(queue_id=queue_id).game,
-                                    mu=25.000,
-                                    sigma=8.333)
-                new_rating.save()
+    if 'queue_id' not in request.POST:
+        return HttpResponse(status=HTTPStatus.BAD_REQUEST)
 
-            # If player is already queueing, remove the old ticket
-            if Ticket.objects.filter(user_id=request.user.id).exists():
-                Ticket.objects.filter(user_id=request.user.id).delete()
+    print('start queueing', request)
+    queue_id = int(request.POST['queue_id'])
+    if Queue.objects.filter(queue_id=queue_id).exists():
+        # Create a Rating object for this player for this game if it is missing
+        if not Rating.objects.filter(user_id=request.user.id, game__queue__queue_id=queue_id).exists():
+            new_rating = Rating(user=request.user,
+                                game=Queue.objects.get(queue_id=queue_id).game,
+                                mu=25.000,
+                                sigma=8.333)
+            new_rating.save()
 
-            new_ticket = Ticket(user=request.user,
-                                queue_id=queue_id,
-                                timestamp=datetime.now(timezone.utc),
-                                upd_timestamp=datetime.now(timezone.utc))
-            new_ticket.save()
-    return HttpResponse(HTTPStatus.NO_CONTENT)
+        # If player is already queueing, remove the old ticket
+        if Ticket.objects.filter(user_id=request.user.id).exists():
+            Ticket.objects.filter(user_id=request.user.id).delete()
+
+        new_ticket = Ticket(user=request.user,
+                            queue_id=queue_id,
+                            timestamp=datetime.now(timezone.utc),
+                            upd_timestamp=datetime.now(timezone.utc))
+        new_ticket.save()
+    return HttpResponse(status=HTTPStatus.NO_CONTENT)
 
 
 @login_required
-@api_view
+@post_only
 def keep_alive(request):
     """
     Refreshes ticket's timestamp to keep alive queueing session.
@@ -78,3 +80,21 @@ def keep_alive(request):
     """
     return HttpResponse(status=HTTPStatus.OK, content_type='text/plain',
                         content=util.get_and_update_ticket_status(request).value)
+
+
+@login_required
+@post_only
+def get_match_users(request):
+
+    if 'match_id' not in request.POST:
+        return HttpResponse(status=HTTPStatus.BAD_REQUEST)
+
+    users = []
+    for score in Score.objects.filter(match_id=request.POST['match_id']):
+        users.append({
+            'user_id': score.user_id,
+            'username': score.user.username,
+            'team': score.team
+        })
+
+    return HttpResponse(json.dumps(users), content_type='application/json')

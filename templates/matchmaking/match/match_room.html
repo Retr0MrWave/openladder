@@ -1,20 +1,27 @@
 {% extends 'templates/_base.html' %}
+{% load static %}
 
 {% block title %} Match {% endblock %}
 {% block body %}
     {% include 'templates/_nav.html' with pagename="Match" %}
     <div class="container">
-        <ol>
+        <table>
         {% for team in teams %}
-            <li>
-                <ul>
-                    {% for user in team %}
+            <tr>
+                {% for user in team.users %}
+                    <td class="player-cell" id="{{ user.user_id }}">
                         {{ user.username }}
-                    {% endfor %}
-                </ul>
-            </li>
+                    </td>
+                {% endfor %}
+            </tr>
         {% endfor %}
-        </ol>
+        </table>
+    </div>
+    <div class="container">
+        <a class="btn btn-primary" href="./report_score">Submit scores</a>
     </div>
 
+    <script type="text/javascript">
+        fill_player_table()
+    </script>
 {% endblock %}

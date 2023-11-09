@@ -8,7 +8,7 @@ class Command(BaseCommand):
     help = 'Starts matchmaker tick schedule, then starts the server'
 
     def handle(self, *args, **options):
-        schedule.every().second.do(tick)
+        schedule.every(2).seconds.do(tick)
         stop_run_continuously = run_continuously()
 
         management.call_command('runserver', '0.0.0.0:8000')

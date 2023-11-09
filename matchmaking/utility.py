@@ -5,6 +5,7 @@ import time
 from django.core import serializers
 from django.templatetags.static import static
 from matchmaking.models import *
+from django.conf import settings
 from datetime import datetime, timezone
 
 
@@ -99,3 +100,22 @@ def get_and_update_ticket_status(request, is_queueing: bool = None, ticket: Tick
         return QueueingStatus.MATCH_FOUND
 
     return QueueingStatus.NOT_SEARCHING
+
+
+class Team:
+    def __init__(self, users: list[settings.AUTH_USER_MODEL], num: int, name: str):
+        self.users = users
+        self.num = num
+        self.name = name
+
+
+def make_teams(scores: list[Score]) -> list[Team]:
+    teams = []
+    for score in scores:
+        if score.team >= len(teams):
+            teams.append(Team(users=[],
+                              num=score.team,
+                              name='Team {}'.format(score.user.username)))  # TODO: Make better team names
+        teams[score.team].users.append(score.user)
+
+    return teams

@@ -198,3 +198,7 @@ function check_then_initialize_mm_timer(is_queueing, queue_name, queue_time) {
         }
     }
 }
+
+function fill_player_table() {
+    let user_id = $('.player-cell').attr('id')
+}
