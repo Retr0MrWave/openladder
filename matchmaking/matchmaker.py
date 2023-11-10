@@ -65,8 +65,9 @@ def enough_time_passed(players, quality):
 
 def create_scores(match, teams):
     for i in range(len(teams)):
+        team_name = f'Team of {teams[i][0].user.first_name}'
         for player in teams[i]:
-            score = Score(match=match, user=player.user, team=i)
+            score = Score(match=match, user=player.user, team=i, team_name=team_name)
             score.save()
 
 

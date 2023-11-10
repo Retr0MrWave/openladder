@@ -85,7 +85,6 @@ def keep_alive(request):
 @login_required
 @post_only
 def get_match_users(request):
-
     if 'match_id' not in request.POST:
         return HttpResponse(status=HTTPStatus.BAD_REQUEST)
 
@@ -98,3 +97,56 @@ def get_match_users(request):
         })
 
     return HttpResponse(json.dumps(users), content_type='application/json')
+
+
+@login_required
+@post_only
+def get_match_data(request):
+    if 'match_id' not in request.POST:
+        return HttpResponse(status=HTTPStatus.BAD_REQUEST)
+
+    match_id = int(request.POST['match_id'])
+    return HttpResponse(json.dumps(util.get_match_teams(match_id)), content_type='application/json')
+
+
+@login_required
+@post_only
+def set_match_team_name(request):
+    if 'match_id' not in request.POST or 'team_name' not in request.POST:
+        return HttpResponse(status=HTTPStatus.BAD_REQUEST)
+
+    match_id = int(request.POST['match_id'])
+    team_name = request.POST['team_name']
+
+    try:
+        score = Score.objects.get(user=request.user, match_id=match_id)
+    except Score.DoesNotExist:
+        return HttpResponse(HTTPStatus.NOT_FOUND)
+
+    for teammate in Score.objects.filter(match_id=match_id, team=score.team):
+        teammate.team_name = team_name
+        teammate.save()
+
+    return HttpResponse(HTTPStatus.OK)
+
+
+@login_required
+@post_only
+def set_match_score(request):
+    for post_attr in ['match_id', 'team_num', 'score']:
+        if post_attr not in request.POST:
+            return HttpResponse(status=HTTPStatus.BAD_REQUEST)
+
+    match_id = int(request.POST['match_id'])
+    team_num = int(request.POST['team_num'])
+    score = int(request.POST['score'])
+
+    try:
+        score_obj = Score.objects.get(match_id=match_id, team=team_num)
+    except Score.DoesNotExist:
+        return HttpResponse(HTTPStatus.NOT_FOUND)
+
+    score_obj.score = score
+    score_obj.save()
+
+    return HttpResponse(HTTPStatus.OK)

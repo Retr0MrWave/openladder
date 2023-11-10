@@ -103,10 +103,39 @@ def get_and_update_ticket_status(request, is_queueing: bool = None, ticket: Tick
 
 
 class Team:
-    def __init__(self, users: list[settings.AUTH_USER_MODEL], num: int, name: str):
+    users: list[settings.AUTH_USER_MODEL]
+
+    def __init__(self, users: list[settings.AUTH_USER_MODEL], match_id: int, num: int, name: str, score: int):
         self.users = users
+        self.match_id = match_id
         self.num = num
         self.name = name
+        self.score = score
+
+    def serialize_users(self):
+        data = []
+        for user in self.users:
+            content = {
+                'user_id': user.id,
+                'username': user.username,
+                'first_name': user.first_name
+            }
+            data.append(content)
+        return data
+
+    def get(self):
+        return {
+            'users': self.serialize_users(),
+            'match_id': self.match_id,
+            'num': self.num,
+            'name': self.name,
+            'score': self.score
+        }
+
+
+def get_match_teams(match_id) -> list[dict]:
+    scores = Score.objects.filter(match__match_id=match_id).select_related('match')
+    return list([team.get() for team in make_teams(scores)])
 
 
 def make_teams(scores: list[Score]) -> list[Team]:
@@ -114,8 +143,10 @@ def make_teams(scores: list[Score]) -> list[Team]:
     for score in scores:
         if score.team >= len(teams):
             teams.append(Team(users=[],
+                              match_id=score.match.match_id,
                               num=score.team,
-                              name='Team {}'.format(score.user.username)))  # TODO: Make better team names
+                              name=score.team_name,
+                              score=score.score))  # TODO: Make better team names
         teams[score.team].users.append(score.user)
 
     return teams

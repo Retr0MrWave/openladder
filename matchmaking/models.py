@@ -46,6 +46,7 @@ class Score(models.Model):
     match = models.ForeignKey(Match, on_delete=models.CASCADE)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     team = models.IntegerField()
+    team_name = models.CharField(max_length=100, blank=True, null=True)
     score = models.IntegerField(null=True)
     stat1 = models.FloatField(null=True)
     stat2 = models.FloatField(null=True)

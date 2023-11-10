@@ -55,7 +55,7 @@ function stop_queueing() {
 }
 
 function go_to_match() {
-    window.location.href = '/matchmaking/found_match'
+    window.location.href = '/matchmaking/found_match/'
 }
 
 function get_static_url(path) {
