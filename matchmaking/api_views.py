@@ -34,8 +34,10 @@ def api_get_queue_data(request):
 @login_required
 @post_only
 def stop_queueing(request):
-    if Ticket.objects.filter(user_id=request.user.id).exists():
-        Ticket.objects.filter(user_id=request.user.id).delete()
+    try:
+        Ticket.objects.get(user_id=request.user.id).delete()
+    except Ticket.DoesNotExist:
+        pass
 
     return HttpResponse(status=HTTPStatus.NO_CONTENT)
 
@@ -48,24 +50,30 @@ def start_queueing(request):
 
     print('start queueing', request)
     queue_id = int(request.POST['queue_id'])
-    if Queue.objects.filter(queue_id=queue_id).exists():
+    try:
+        queue = Queue.objects.get(queue_id=queue_id)
         # Create a Rating object for this player for this game if it is missing
-        if not Rating.objects.filter(user_id=request.user.id, game__queue__queue_id=queue_id).exists():
+        if not Rating.objects.filter(user_id=request.user.id, game__queue=queue).exists():
             new_rating = Rating(user=request.user,
-                                game=Queue.objects.get(queue_id=queue_id).game,
+                                game=queue.game,
                                 mu=25.000,
                                 sigma=8.333)
             new_rating.save()
 
         # If player is already queueing, remove the old ticket
-        if Ticket.objects.filter(user_id=request.user.id).exists():
+        try:
             Ticket.objects.filter(user_id=request.user.id).delete()
+        except Ticket.DoesNotExist:
+            pass
 
         new_ticket = Ticket(user=request.user,
                             queue_id=queue_id,
                             timestamp=datetime.now(timezone.utc),
                             upd_timestamp=datetime.now(timezone.utc))
         new_ticket.save()
+    except Queue.DoesNotExist:
+        return HttpResponse(status=HTTPStatus.BAD_REQUEST)
+
     return HttpResponse(status=HTTPStatus.NO_CONTENT)
 
 
