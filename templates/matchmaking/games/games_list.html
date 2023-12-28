@@ -16,4 +16,10 @@
         {% endfor %}
     </div>
 
+    <script>
+        $(document).ready(function () {
+            poll_queue_data_intervalID = setInterval(poll_and_update_rating_data, 1000)
+        })
+    </script>
+
 {% endblock %}

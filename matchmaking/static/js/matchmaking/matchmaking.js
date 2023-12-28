@@ -202,3 +202,15 @@ function check_then_initialize_mm_timer(is_queueing, queue_name, queue_time) {
 function fill_player_table() {
     let user_id = $('.player-cell').attr('id')
 }
+
+function poll_and_update_rating_data() {
+    $('.game-rating-container').each(function () {
+        let game_id = $(this).data('game')
+        let rating_span = $(this).children('span').first()
+        $.post('/api/mm/get_rating_data/', { game_id: game_id, csrfmiddlewaretoken: get_csrf_token() }, function (data) {
+            rating_span.text(data['rating'])
+            rating_span.removeClass('placeholder-glow disabled placeholder')
+            rating_span.removeAttr('style')
+        })
+    })
+}

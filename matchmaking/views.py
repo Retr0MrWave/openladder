@@ -80,7 +80,7 @@ def match_room(request, match_id):
     for team in teams:
         try:
             index = team.users.index(request.user)
-            user_team = index
+            user_team = teams.index(team)
         except ValueError:
             pass
 
@@ -91,11 +91,3 @@ def match_room(request, match_id):
 def found_match(request):
     match_id = Match.objects.get(score__user=request.user, score__score__isnull=True).match_id
     return redirect(f'/matchmaking/match/{match_id}')
-
-
-def report_score(request, match_id):
-    match = Match.objects.get(match_id=match_id)
-    scores = Score.objects.filter(match=match)
-    teams = util.make_teams(scores)
-
-    return render(request, 'matchmaking/match/report_score.html', locals())

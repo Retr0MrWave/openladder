@@ -45,6 +45,8 @@ function submit_scores(match_id) {
 
         $.post('/api/mm/set_match_score/', {
             match_id: match_id, team_num: team_num, score: score_value, csrfmiddlewaretoken: get_csrf_token()
+        }, function (data) {
+            window.location.href = '/matchmaking/'
         }).fail(function (data) {
             console.warn(data)
         })

@@ -93,7 +93,7 @@ def tick():
 
         players = fair_sort(get_ratings(tickets))
 
-        # Array of ratings only needed for trueskill.quality
+        # Array of ratings only needed for trueskill
         ratings = [player.rating for player in players]
 
         max_quality = -1
@@ -150,3 +150,56 @@ def run_continuously(interval=1):
     continuous_thread = ScheduleThread()
     continuous_thread.start()
     return cease_continuous_run
+
+
+def match_has_concluded(match: Match) -> bool:
+    scores = Score.objects.filter(match=match)
+    for score in scores:
+        if score.score is None:
+            return False
+    return True
+
+
+def get_team_ratings_array(teams):
+    ratings = []
+    for team in teams:
+        r = []
+        for player in team:
+            r.append(player.rating)
+        ratings.append(r)
+    return ratings
+
+
+def get_ranks(teams, scores):
+    res = []
+    for team in teams:
+        res.append(scores.get(user=team[0].user).score)
+    ranks = [sorted(res).index(x) for x in res]
+    return ranks
+
+
+def update_ratings(match: Match):
+    print('UPDATING RATINGS')
+    scores = Score.objects.filter(match=match)
+    teams = []
+    for score in scores:
+        while len(teams) <= score.team:
+            teams.append([])
+
+        rating = Rating.objects.get(user=score.user, game=score.match.queue.game)
+        teams[score.team].append(Player(user=score.user,
+                                        rating=trueskill.Rating(mu=rating.mu, sigma=rating.sigma)))
+
+    ratings = get_team_ratings_array(teams)
+    ranks = get_ranks(teams, scores)
+
+    new_ratings = trueskill.rate(ratings, ranks)
+
+    for i in range(len(new_ratings)):
+        for j in range(len(new_ratings[i])):
+            # TODO: Save old and new rating in match table
+            user = teams[i][j].user
+            rating = Rating.objects.get(user=user, game=score.match.queue.game)
+            rating.mu = new_ratings[i][j].mu
+            rating.sigma = new_ratings[i][j].sigma
+            rating.save()

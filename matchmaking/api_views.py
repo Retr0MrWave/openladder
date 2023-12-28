@@ -13,6 +13,7 @@ from matchmaking.models import *
 from datetime import datetime, timezone
 from http import HTTPStatus
 from matchmaking import utility as util
+from matchmaking.matchmaker import match_has_concluded, update_ratings
 
 
 def post_only(func):
@@ -119,6 +120,23 @@ def get_match_data(request):
 
 @login_required
 @post_only
+def get_rating_data(request):
+    if 'game_id' not in request.POST:
+        return HttpResponse(status=HTTPStatus.BAD_REQUEST)
+
+    game_id = int(request.POST['game_id'])
+    rating_str = ''
+    try:
+        rating = int(Rating.objects.get(user=request.user, game_id=game_id).mu * 100)
+        rating_str = str(rating)
+    except Rating.DoesNotExist:
+        rating_str = 'No rating'
+
+    return HttpResponse(json.dumps({'rating': rating_str}), content_type='application/json')
+
+
+@login_required
+@post_only
 def set_match_team_name(request):
     if 'match_id' not in request.POST or 'team_name' not in request.POST:
         return HttpResponse(status=HTTPStatus.BAD_REQUEST)
@@ -156,5 +174,10 @@ def set_match_score(request):
 
     score_obj.score = score
     score_obj.save()
+
+    match = Match.objects.get(match_id=match_id)
+    print(request.POST)
+    if match_has_concluded(match):
+        update_ratings(match)
 
     return HttpResponse(HTTPStatus.OK)
