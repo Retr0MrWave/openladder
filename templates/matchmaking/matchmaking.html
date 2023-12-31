@@ -35,9 +35,37 @@
         </div>
         <hr>
         <div>
-            <h4>Your match history is empty! 🔍</h4>
-            <h6>Let's go find a new match?</h6>
+            <h4>Recent matches</h4>
+            <div class="container match-history">
+                <div class="card mb-3 placeholder template-card" style="user-select: none">
+                    <a>
+                        <div class="card-body clearfix match-card">
+                            <div class="float-start fs-3 fw-semibold">
+                                <span class="match-card-title"></span>
+                            </div>
+                            <div class="float-end">
+                                <div class="float-start mt-1 me-3 match-rating-container">
+                                    <span class="placeholder-glow disabled placeholder" style="width: 64px"></span>
+                                </div>
+                                <div class="float-end match-choose-container">
+                                    <img class="match-arrow-right"
+                                         src="{% static 'img/Utility/white/arrow_right_white.svg' %}" width="20px"
+                                         alt="go to game queues"
+                                         style="vertical-align: -webkit-baseline-middle;">
+                                </div>
+                            </div>
+                        </div>
+                    </a>
+                </div>
+            </div>
         </div>
+
+        <script>
+        $(document).ready(function () {
+            poll_and_update_match_history()
+            poll_match_history_intervalID = setInterval(poll_and_update_match_history, 5000)
+        })
+    </script>
     </div>
 
 {% endblock %}

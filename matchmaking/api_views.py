@@ -137,6 +137,47 @@ def get_rating_data(request):
 
 @login_required
 @post_only
+def get_match_history(request):
+    matches = Match.objects.filter(score__user=request.user).order_by('-timestamp')
+
+    if 'game_id' in request.POST:
+        matches = matches.filter(queue__game=int(request.POST['game_id']))
+
+    if 'num_per_page' in request.POST:
+        if 'page' in request.POST:
+            start = int(request.POST['page']) * int(request.POST['num_per_page'])
+        else:
+            start = 0
+        end = start + int(request.POST['num_per_page'])
+
+        matches = matches[start:end]
+
+    scores = Score.objects.filter(user=request.user, match__in=list(matches))
+    res = []
+    for score in scores:
+        res_match = {}
+        res_match['match_id'] = score.match_id
+        if match_has_concluded(score.match):
+            res_match['status'] = 'concluded'
+        else:
+            res_match['status'] = 'in_progress'
+        try:
+            res_match['rating_after'] = int(score.rating_after * 100)
+            res_match['rating_delta'] = int(score.rating_delta * 100)
+        except TypeError:
+            res_match['rating_after'] = 0
+            res_match['rating_delta'] = 0
+        res_match['timestamp'] = score.match.timestamp.strftime("%d/%m/%Y, %H:%M:%S")
+        res_match['queue'] = str(score.match.queue)
+        res.append(res_match)
+
+    res = res[::-1]
+
+    return HttpResponse(json.dumps(res), content_type='application/json')
+
+
+@login_required
+@post_only
 def set_match_team_name(request):
     if 'match_id' not in request.POST or 'team_name' not in request.POST:
         return HttpResponse(status=HTTPStatus.BAD_REQUEST)

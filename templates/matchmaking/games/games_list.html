@@ -18,7 +18,8 @@
 
     <script>
         $(document).ready(function () {
-            poll_queue_data_intervalID = setInterval(poll_and_update_rating_data, 1000)
+            poll_and_update_rating_data()
+            poll_rating_data_intervalID = setInterval(poll_and_update_rating_data, 5000)
         })
     </script>
 

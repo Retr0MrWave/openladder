@@ -214,3 +214,40 @@ function poll_and_update_rating_data() {
         })
     })
 }
+
+function poll_and_update_match_history() {
+    $.post('/api/mm/get_match_history/', { num_per_page: 10, csrfmiddlewaretoken: get_csrf_token() }, function (data) {
+        console.log(data)
+
+        $('.match-history').children().not('.template-card').remove()
+
+        let template_card = $('.template-card')
+
+        data.forEach(function (match) {
+            let card = template_card.clone().appendTo('.match-history')
+
+            card.removeClass('template-card placeholder')
+
+            card.children('a').attr('href', '/matchmaking/match/' + match['match_id'].toString())
+
+            let card_body = card.children('a').children('.card-body').first()
+
+            card_body.children('.float-start').children().first().text(match['queue'] + ' at ' + match['timestamp'])
+
+            let rating_span = card_body.children('.float-end').children('.match-rating-container').children().first()
+
+            if (match['rating_delta'] >= 0) {
+                rating_span.html(match['rating_after'].toString() + ' (<span class=\"rating-gain">+' + match['rating_delta'].toString() + '</span>)')
+            } else {
+                rating_span.html(match['rating_after'].toString() + ' (<span class=\"rating-loss">' + match['rating_delta'].toString() + '</span>)')
+            }
+
+            rating_span.removeClass('placeholder-glow disabled placeholder')
+            rating_span.removeAttr('style')
+
+            card.css('display', '')
+        })
+
+        template_card.css('display', 'none')
+    })
+}

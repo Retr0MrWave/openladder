@@ -197,9 +197,14 @@ def update_ratings(match: Match):
 
     for i in range(len(new_ratings)):
         for j in range(len(new_ratings[i])):
-            # TODO: Save old and new rating in match table
             user = teams[i][j].user
             rating = Rating.objects.get(user=user, game=score.match.queue.game)
+            score = Score.objects.get(user=user, match=match)
+
+            score.rating_after = new_ratings[i][j].mu
+            score.rating_delta = new_ratings[i][j].mu - rating.mu
+            score.save()
+
             rating.mu = new_ratings[i][j].mu
             rating.sigma = new_ratings[i][j].sigma
             rating.save()

@@ -40,6 +40,9 @@ class Match(models.Model):
     queue = models.ForeignKey(Queue, on_delete=models.CASCADE)
     timestamp = models.DateTimeField()
 
+    class Meta:
+        verbose_name_plural = 'matches'
+
 
 class Score(models.Model):
     score_id = models.AutoField(primary_key=True)
@@ -48,6 +51,8 @@ class Score(models.Model):
     team = models.IntegerField()
     team_name = models.CharField(max_length=100, blank=True, null=True)
     score = models.IntegerField(null=True)
+    rating_after = models.FloatField(null=True)
+    rating_delta = models.FloatField(null=True)
     stat1 = models.FloatField(null=True)
     stat2 = models.FloatField(null=True)
     stat3 = models.FloatField(null=True)
