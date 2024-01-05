@@ -89,5 +89,5 @@ def match_room(request, match_id):
 
 @login_required()
 def found_match(request):
-    match_id = Match.objects.get(score__user=request.user, score__score__isnull=True).match_id
+    match_id = Match.objects.get(score__user=request.user, has_concluded=False).match_id
     return redirect(f'/matchmaking/match/{match_id}')

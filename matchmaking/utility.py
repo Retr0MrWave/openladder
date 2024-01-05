@@ -96,7 +96,7 @@ def get_and_update_ticket_status(request, is_queueing: bool = None, ticket: Tick
 
         return QueueingStatus.SEARCHING
 
-    if Score.objects.filter(user=request.user, score__isnull=True).exists():
+    if Match.objects.filter(score__user=request.user, has_concluded=False).exists():
         return QueueingStatus.MATCH_FOUND
 
     return QueueingStatus.NOT_SEARCHING
@@ -150,3 +150,19 @@ def make_teams(scores: list[Score]) -> list[Team]:
         teams[score.team].users.append(score.user)
 
     return teams
+
+
+def all_scores_not_none(match: Match) -> bool:
+    scores = Score.objects.filter(match=match)
+    for score in scores:
+        if score.score is None:
+            return False
+    return True
+
+
+def all_scores_confirmed(match: Match) -> bool:
+    scores = Score.objects.filter(match=match)
+    for score in scores:
+        if not score.score_confirmed:
+            return False
+    return True

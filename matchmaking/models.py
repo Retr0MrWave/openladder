@@ -39,6 +39,7 @@ class Match(models.Model):
     match_id = models.AutoField(primary_key=True)
     queue = models.ForeignKey(Queue, on_delete=models.CASCADE)
     timestamp = models.DateTimeField()
+    has_concluded = models.BooleanField(default=False)
 
     class Meta:
         verbose_name_plural = 'matches'
@@ -50,12 +51,13 @@ class Score(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     team = models.IntegerField()
     team_name = models.CharField(max_length=100, blank=True, null=True)
-    score = models.IntegerField(null=True)
-    rating_after = models.FloatField(null=True)
-    rating_delta = models.FloatField(null=True)
-    stat1 = models.FloatField(null=True)
-    stat2 = models.FloatField(null=True)
-    stat3 = models.FloatField(null=True)
+    score = models.IntegerField(blank=True, null=True)
+    rating_after = models.FloatField(blank=True, null=True)
+    rating_delta = models.FloatField(blank=True, null=True)
+    score_confirmed = models.BooleanField(default=False)
+    stat1 = models.FloatField(blank=True, null=True)
+    stat2 = models.FloatField(blank=True, null=True)
+    stat3 = models.FloatField(blank=True, null=True)
 
 
 class Ticket(models.Model):

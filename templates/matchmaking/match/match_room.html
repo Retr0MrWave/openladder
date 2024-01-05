@@ -38,14 +38,14 @@
                     <th scope="col">Username</th>
                 </thead>
                 <tbody>
+                    {% for user in team.users %}
                         <tr>
-                            {% for user in team.users %}
-                                <th scope="row">{{ forloop.counter }}</th>
-                                <td class="player-cell" id="{{ user.user_id }}">
-                                    {{ user.username }}
-                                </td>
-                            {% endfor %}
+                            <th scope="row">{{ forloop.counter }}</th>
+                            <td class="player-cell" id="{{ user.user_id }}">
+                                {{ user.username }}
+                            </td>
                         </tr>
+                    {% endfor %}
                 </tbody>
             </table>
 
@@ -60,8 +60,8 @@
         </div>
 
     </div>
-    <div class="container">
-        <a class="btn btn-primary" onclick="submit_scores({{ match_id }})">Submit scores</a>
+    <div class="container btns-container">
+        <a class="btn btn-primary me-3 score-submit-btn" onclick="submit_scores()" data-match_id="{{ match_id }}">Submit scores</a>
     </div>
 
     <script type="text/javascript">

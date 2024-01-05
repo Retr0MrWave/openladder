@@ -17,6 +17,7 @@ urlpatterns = [
     path('mm/get_match_history/', api_views.get_match_history),
 
     path('mm/set_match_team_name/', api_views.set_match_team_name),
-    path('mm/set_match_score/', api_views.set_match_score)
+    path('mm/set_match_score/', api_views.set_match_score),
+    path('mm/set_score_confirmed/', api_views.set_score_confirmed)
 ] + static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
 

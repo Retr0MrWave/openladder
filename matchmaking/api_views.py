@@ -13,7 +13,7 @@ from matchmaking.models import *
 from datetime import datetime, timezone
 from http import HTTPStatus
 from matchmaking import utility as util
-from matchmaking.matchmaker import match_has_concluded, update_ratings
+from matchmaking.matchmaker import update_ratings
 
 
 def post_only(func):
@@ -115,7 +115,18 @@ def get_match_data(request):
         return HttpResponse(status=HTTPStatus.BAD_REQUEST)
 
     match_id = int(request.POST['match_id'])
-    return HttpResponse(json.dumps(util.get_match_teams(match_id)), content_type='application/json')
+    match = Match.objects.get(match_id=match_id)
+    score = Score.objects.get(match=match, user=request.user)
+
+    match_data = {
+        'teams': util.get_match_teams(match_id),
+        'has_concluded': match.has_concluded,
+        'needs_confirmation': not score.score_confirmed
+                              and util.all_scores_not_none(match)
+                              and not match.has_concluded
+    }
+
+    return HttpResponse(json.dumps(match_data), content_type='application/json')
 
 
 @login_required
@@ -157,7 +168,7 @@ def get_match_history(request):
     for score in scores:
         res_match = {}
         res_match['match_id'] = score.match_id
-        if match_has_concluded(score.match):
+        if score.match.has_concluded:
             res_match['status'] = 'concluded'
         else:
             res_match['status'] = 'in_progress'
@@ -209,16 +220,51 @@ def set_match_score(request):
     score = int(request.POST['score'])
 
     try:
-        score_obj = Score.objects.get(match_id=match_id, team=team_num)
+        score_filter = Score.objects.filter(match_id=match_id, team=team_num)
     except Score.DoesNotExist:
         return HttpResponse(HTTPStatus.NOT_FOUND)
 
-    score_obj.score = score
-    score_obj.save()
+    for score_obj in score_filter:
+        if score_obj.score is not None:
+            return HttpResponse(HTTPStatus.CONFLICT)
 
-    match = Match.objects.get(match_id=match_id)
+        score_obj.score = score
+        score_obj.save()
+
+    try:
+        user_score = Score.objects.get(user=request.user, match_id=match_id)
+        user_score.score_confirmed = True
+        user_score.save()
+    except Score.DoesNotExist:
+        pass
+
+    return HttpResponse(HTTPStatus.OK)
+
+
+@login_required
+@post_only
+def set_score_confirmed(request):
     print(request.POST)
-    if match_has_concluded(match):
-        update_ratings(match)
+    for post_attr in ['match_id', 'correct']:
+        if post_attr not in request.POST:
+            return HttpResponse(status=HTTPStatus.BAD_REQUEST)
+
+    try:
+        score = Score.objects.get(user=request.user, match_id=request.POST['match_id'])
+    except Score.DoesNotExist:
+        return HttpResponse(HTTPStatus.NOT_FOUND)
+
+    if request.POST['correct']:
+        score.score_confirmed = True
+        score.save()
+    else:
+        for s in Score.objects.filter(match_id=request.POST['match_id']):
+            s.score = None
+            s.score_confirmed = False
+
+    if util.all_scores_confirmed(score.match):
+        update_ratings(score.match)
+        score.match.has_concluded = True
+        score.match.save()
 
     return HttpResponse(HTTPStatus.OK)

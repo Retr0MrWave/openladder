@@ -41,6 +41,8 @@ def fair_sort(players):
     for i in range(_len//2):
         new_players.append(players[i])
         new_players.append(players[_len-i-1])
+    if _len % 2 != 0:
+        new_players.append(players[_len//2])
     return new_players
 
 
@@ -152,14 +154,6 @@ def run_continuously(interval=1):
     return cease_continuous_run
 
 
-def match_has_concluded(match: Match) -> bool:
-    scores = Score.objects.filter(match=match)
-    for score in scores:
-        if score.score is None:
-            return False
-    return True
-
-
 def get_team_ratings_array(teams):
     ratings = []
     for team in teams:
@@ -175,7 +169,7 @@ def get_ranks(teams, scores):
     for team in teams:
         res.append(scores.get(user=team[0].user).score)
     ranks = [sorted(res).index(x) for x in res]
-    return ranks
+    return ranks[::-1]
 
 
 def update_ratings(match: Match):
@@ -193,6 +187,7 @@ def update_ratings(match: Match):
     ratings = get_team_ratings_array(teams)
     ranks = get_ranks(teams, scores)
 
+    print(ratings, ranks)
     new_ratings = trueskill.rate(ratings, ranks)
 
     for i in range(len(new_ratings)):
