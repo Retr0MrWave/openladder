@@ -93,25 +93,25 @@ function confirm_score(correct) {
 }
 
 function score_confirmation_mode() {
-    let submit_btn = $('.score-submit-btn')
-    let confirm_btn = submit_btn.clone()
-    let deny_btn = submit_btn.clone()
+    let $submit_btn = $('.score-submit-btn')
+    let $confirm_btn = $submit_btn.clone()
+    let $deny_btn = $submit_btn.clone()
 
-    confirm_btn.removeClass('score-submit-btn')
-    deny_btn.removeClass('score-submit-btn')
+    $confirm_btn.removeClass('score-submit-btn')
+    $deny_btn.removeClass('score-submit-btn')
 
-    confirm_btn.attr('onclick', 'confirm_score(true)')
-    deny_btn.attr('onclick', 'confirm_score(false)')
+    $confirm_btn.on('click', function () { confirm_score(true) })
+    $deny_btn.on('click', function () { confirm_score(false) })
 
-    confirm_btn.addClass('btn-success')
-    deny_btn.addClass('btn-danger')
+    $confirm_btn.addClass('btn-success')
+    $deny_btn.addClass('btn-danger')
 
-    confirm_btn.text('Confirm scores')
-    deny_btn.text('Deny scores')
+    $confirm_btn.text('Confirm scores')
+    $deny_btn.text('Deny scores')
 
-    confirm_btn.appendTo(submit_btn.parent())
-    deny_btn.appendTo(submit_btn.parent())
-    submit_btn.remove()
+    $confirm_btn.appendTo(submit_btn.parent())
+    $deny_btn.appendTo(submit_btn.parent())
+    $submit_btn.remove()
 }
 
 function poll_match_status(match_id) {

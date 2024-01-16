@@ -16,10 +16,10 @@ class Player:
         self.rating = rating
 
 
-def split_format(format):
+def split_format(match_format):
     num_players_per_match = 0
     team_sizes = []
-    for p in format.split(','):
+    for p in match_format.split(','):
         num_players_per_match += int(p)
         team_sizes.append(int(p))
     return num_players_per_match, team_sizes
@@ -173,7 +173,6 @@ def get_ranks(teams, scores):
 
 
 def update_ratings(match: Match):
-    print('UPDATING RATINGS')
     scores = Score.objects.filter(match=match)
     teams = []
     for score in scores:
@@ -181,6 +180,7 @@ def update_ratings(match: Match):
             teams.append([])
 
         rating = Rating.objects.get(user=score.user, game=score.match.queue.game)
+        # PyCharm and Qodana complain about this line, but it works, so I don't understand what's wrong
         teams[score.team].append(Player(user=score.user,
                                         rating=trueskill.Rating(mu=rating.mu, sigma=rating.sigma)))
 
@@ -190,16 +190,16 @@ def update_ratings(match: Match):
     print(ratings, ranks)
     new_ratings = trueskill.rate(ratings, ranks)
 
-    for i in range(len(new_ratings)):
-        for j in range(len(new_ratings[i])):
+    for i, new_ratings_team in enumerate(new_ratings):
+        for j, new_rating in enumerate(new_ratings_team):
             user = teams[i][j].user
-            rating = Rating.objects.get(user=user, game=score.match.queue.game)
+            rating = Rating.objects.get(user=user, game=match.queue.game)
             score = Score.objects.get(user=user, match=match)
 
-            score.rating_after = new_ratings[i][j].mu
-            score.rating_delta = new_ratings[i][j].mu - rating.mu
+            score.rating_after = new_rating.mu
+            score.rating_delta = new_rating.mu - rating.mu
             score.save()
 
-            rating.mu = new_ratings[i][j].mu
-            rating.sigma = new_ratings[i][j].sigma
+            rating.mu = new_rating.mu
+            rating.sigma = new_rating.sigma
             rating.save()

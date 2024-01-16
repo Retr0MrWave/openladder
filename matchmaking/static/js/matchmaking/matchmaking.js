@@ -2,6 +2,7 @@ let currentQueueingTime = 0
 let update_elapsed_time_intervalID = 0
 let poll_queue_data_intervalID = 0
 let queue_created = false
+let _data_lookup
 
 function get_csrf_token() {
     return $("meta[name='csrf-token']").attr("content")
@@ -70,38 +71,45 @@ function find_matches() {
     window.location.href = '/matchmaking/games/'
 }
 
-function update_queueing_card(status) {
-    console.warn(status)
-    let data_lookup = {
-        'searching': {
-            'text': 'Searching for a match - ',
-            'btn': () => abortQueueingBtn(),
-            'img': get_static_url('img/Utility/multicolor/search.png'),
-            'btn_click': () => stop_queueing(),
-            'hide_timer': false
-        },
-        'match_found': {
-            'text': 'Match found! - ',
-            'btn': () => goToMatchBtn(),
-            'img': get_static_url('img/Utility/multicolor/done.png'),
-            'btn_click': () => go_to_match(),
-            'hide_timer': true
-        },
-        'cancel': {
-            'text': 'Canceled search',
-            'btn': () => ``,
-            'img': get_static_url('img/Utility/multicolor/cancel.png'),
-            'btn_click': () => {},
-            'hide_timer': true
-        },
-        'not_searching': {
-            'text': 'Find new matches',
-            'btn': () => findMatchBtn(),
-            'img': get_static_url('img/Utility/multicolor/create.png'),
-            'btn_click': () => find_matches(),
-            'hide_timer': true
+function get_data_lookup() {
+    if (_data_lookup === undefined) {
+        _data_lookup = {
+            'searching': {
+                'text': 'Searching for a match - ',
+                'btn': () => abortQueueingBtn(),
+                'img': get_static_url('img/Utility/multicolor/search.png'),
+                'btn_click': () => stop_queueing(),
+                'hide_timer': false
+            },
+            'match_found': {
+                'text': 'Match found! - ',
+                'btn': () => goToMatchBtn(),
+                'img': get_static_url('img/Utility/multicolor/done.png'),
+                'btn_click': () => go_to_match(),
+                'hide_timer': true
+            },
+            'cancel': {
+                'text': 'Canceled search',
+                'btn': () => ``,
+                'img': get_static_url('img/Utility/multicolor/cancel.png'),
+                'btn_click': () => {},
+                'hide_timer': true
+            },
+            'not_searching': {
+                'text': 'Find new matches',
+                'btn': () => findMatchBtn(),
+                'img': get_static_url('img/Utility/multicolor/create.png'),
+                'btn_click': () => find_matches(),
+                'hide_timer': true
+            }
         }
     }
+
+    return _data_lookup
+}
+
+function update_queueing_card(status) {
+    console.warn(status)
 
     if (cancelled_queueing) return
 
@@ -112,15 +120,15 @@ function update_queueing_card(status) {
     if ($queue_status_text.data('status') !== status) {
         $queue_status_text.data('status', status)
 
-        $queue_status_text.text(data_lookup[status]['text'])
-        $('#mm-status-queue-card-btn').html(data_lookup[status]['btn']())
-        $('#mm-status-queue-card-img').attr('src', data_lookup[status]['img'])
+        $queue_status_text.text(get_data_lookup()[status]['text'])
+        $('#mm-status-queue-card-btn').html(get_data_lookup()[status]['btn']())
+        $('#mm-status-queue-card-img').attr('src', get_data_lookup()[status]['img'])
 
-        if (data_lookup[status]['hide_timer']) $('#mm-status-queue-card-timer').text('')
+        if (get_data_lookup()[status]['hide_timer']) $('#mm-status-queue-card-timer').text('')
 
         $('#mm-status-queue-card-btn').unbind('click')
         $('#mm-status-queue-card-btn').find('button').click(function () {
-            data_lookup[status]['btn_click']()
+            get_data_lookup()[status]['btn_click']()
         })
     }
 
@@ -210,7 +218,6 @@ function poll_and_update_rating_data() {
         $.post('/api/mm/get_rating_data/', { game_id: game_id, csrfmiddlewaretoken: get_csrf_token() }, function (data) {
             rating_span.text(data['rating'])
             rating_span.removeClass('placeholder-glow disabled placeholder')
-            rating_span.removeAttr('style')
         })
     })
 }
@@ -221,33 +228,33 @@ function poll_and_update_match_history() {
 
         $('.match-history').children().not('.template-card').remove()
 
-        let template_card = $('.template-card')
+        let $template_card = $('.template-card')
 
         data.forEach(function (match) {
-            let card = template_card.clone().appendTo('.match-history')
+            let $card = $template_card.clone().appendTo('.match-history')
 
-            card.removeClass('template-card placeholder')
+            $card.removeClass('template-card placeholder')
 
-            card.children('a').attr('href', '/matchmaking/match/' + match['match_id'].toString())
+            $card.children('a').attr('href', '/matchmaking/match/' + match['match_id'].toString())
 
-            let card_body = card.children('a').children('.card-body').first()
+            let $card_body = $card.children('a').children('.card-body').first()
 
-            card_body.children('.float-start').children().first().text(match['queue'] + ' at ' + match['timestamp'])
+            $card_body.children('.float-start').children().first().text(match['queue'] + ' at ' + match['timestamp'])
 
-            let rating_span = card_body.children('.float-end').children('.match-rating-container').children().first()
+            let $rating_span = $card_body.children('.float-end').children('.match-rating-container').children().first()
 
             if (match['rating_delta'] >= 0) {
-                rating_span.html(match['rating_after'].toString() + ' (<span class=\"rating-gain">+' + match['rating_delta'].toString() + '</span>)')
+                $rating_span.html(match['rating_after'].toString() + ' (<span class=\"rating-gain">+' + match['rating_delta'].toString() + '</span>)')
             } else {
-                rating_span.html(match['rating_after'].toString() + ' (<span class=\"rating-loss">' + match['rating_delta'].toString() + '</span>)')
+                $rating_span.html(match['rating_after'].toString() + ' (<span class=\"rating-loss">' + match['rating_delta'].toString() + '</span>)')
             }
 
-            rating_span.removeClass('placeholder-glow disabled placeholder')
-            rating_span.removeAttr('style')
+            $rating_span.removeClass('placeholder-glow disabled placeholder')
+            $rating_span.removeAttr('style')
 
-            card.css('display', '')
+            $card.css('display', 'inherit')
         })
 
-        template_card.css('display', 'none')
+        $template_card.css('display', 'none')
     })
 }

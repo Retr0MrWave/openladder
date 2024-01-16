@@ -9,6 +9,13 @@ from django.conf import settings
 from datetime import datetime, timezone
 
 
+def not_in(key_list, dictionary):
+    for key in key_list:
+        if key not in dictionary:
+            return True
+    return False
+
+
 class QueueingStatus(enum.Enum):
     NOT_SEARCHING = 'not_searching'
     SEARCHING = 'searching'
@@ -63,7 +70,7 @@ def get_queueing_data(request, dump_data=False) -> dict:
         data['status'] = get_and_update_ticket_status(request, True, ticket, update_ticket=False).value
         data['ticket'] = ticket if not dump_data else serializers.serialize('json', [ticket])
         data['queueing_time'] = round(time.time() - timestamp.timestamp())
-        data['queue_full_name'] = '{} {}'.format(ticket.queue.game.game_name, ticket.queue.queue_name)
+        data['queue_full_name'] = f'{ticket.queue.game.game_name} {ticket.queue.queue_name}'
     else:
         data['status'] = get_and_update_ticket_status(request, False, update_ticket=False).value
 

@@ -8,7 +8,7 @@ from django.contrib.auth import authenticate, login
 from django.contrib import messages
 from django.core import serializers
 from django.templatetags.static import static
-from django.shortcuts import render, redirect, reverse, HttpResponse
+from django.shortcuts import render, redirect, reverse, HttpResponse, get_object_or_404
 from matchmaking.models import *
 from datetime import datetime, timezone
 from http import HTTPStatus
@@ -49,33 +49,26 @@ def start_queueing(request):
     if 'queue_id' not in request.POST:
         return HttpResponse(status=HTTPStatus.BAD_REQUEST)
 
-    print('start queueing', request)
     queue_id = int(request.POST['queue_id'])
-    try:
-        queue = Queue.objects.get(queue_id=queue_id)
-        # Create a Rating object for this player for this game if it is missing
-        if not Rating.objects.filter(user_id=request.user.id, game__queue=queue).exists():
-            new_rating = Rating(user=request.user,
-                                game=queue.game,
-                                mu=25.000,
-                                sigma=8.333)
-            new_rating.save()
 
-        # If player is already queueing, remove the old ticket
-        try:
-            Ticket.objects.filter(user_id=request.user.id).delete()
-        except Ticket.DoesNotExist:
-            pass
+    queue = get_object_or_404(Queue, queue_id=queue_id)
+    # Create a Rating object for this player for this game if it is missing
+    if not Rating.objects.filter(user_id=request.user.id, game__queue=queue).exists():
+        new_rating = Rating(user=request.user,
+                            game=queue.game,
+                            mu=25.000,
+                            sigma=8.333)
+        new_rating.save()
 
-        new_ticket = Ticket(user=request.user,
-                            queue_id=queue_id,
-                            timestamp=datetime.now(timezone.utc),
-                            upd_timestamp=datetime.now(timezone.utc))
-        new_ticket.save()
-    except Queue.DoesNotExist:
-        return HttpResponse(status=HTTPStatus.BAD_REQUEST)
+    # If player is already queueing, remove the old ticket
+    Ticket.objects.filter(user_id=request.user.id).delete()
 
-    return HttpResponse(status=HTTPStatus.NO_CONTENT)
+    Ticket.objects.create(user=request.user,
+                          queue_id=queue_id,
+                          timestamp=datetime.now(timezone.utc),
+                          upd_timestamp=datetime.now(timezone.utc))
+
+    return HttpResponse(status=HTTPStatus.OK)
 
 
 @login_required
@@ -190,7 +183,7 @@ def get_match_history(request):
 @login_required
 @post_only
 def set_match_team_name(request):
-    if 'match_id' not in request.POST or 'team_name' not in request.POST:
+    if util.not_in(['match_id', 'team_name'], request.POST):
         return HttpResponse(status=HTTPStatus.BAD_REQUEST)
 
     match_id = int(request.POST['match_id'])
@@ -211,17 +204,15 @@ def set_match_team_name(request):
 @login_required
 @post_only
 def set_match_score(request):
-    for post_attr in ['match_id', 'team_num', 'score']:
-        if post_attr not in request.POST:
-            return HttpResponse(status=HTTPStatus.BAD_REQUEST)
+    if util.not_in(['match_id', 'team_num', 'score'], request.POST):
+        return HttpResponse(status=HTTPStatus.BAD_REQUEST)
 
     match_id = int(request.POST['match_id'])
     team_num = int(request.POST['team_num'])
     score = int(request.POST['score'])
 
-    try:
-        score_filter = Score.objects.filter(match_id=match_id, team=team_num)
-    except Score.DoesNotExist:
+    score_filter = Score.objects.filter(match_id=match_id, team=team_num)
+    if len(score_filter) == 0:
         return HttpResponse(HTTPStatus.NOT_FOUND)
 
     for score_obj in score_filter:
@@ -245,22 +236,22 @@ def set_match_score(request):
 @post_only
 def set_score_confirmed(request):
     print(request.POST)
-    for post_attr in ['match_id', 'correct']:
-        if post_attr not in request.POST:
-            return HttpResponse(status=HTTPStatus.BAD_REQUEST)
+    if util.not_in(['match_id', 'correct'], request.POST):
+        return HttpResponse(status=HTTPStatus.BAD_REQUEST)
 
     try:
         score = Score.objects.get(user=request.user, match_id=request.POST['match_id'])
     except Score.DoesNotExist:
         return HttpResponse(HTTPStatus.NOT_FOUND)
 
-    if request.POST['correct']:
+    if bool(request.POST['correct']):
         score.score_confirmed = True
         score.save()
     else:
         for s in Score.objects.filter(match_id=request.POST['match_id']):
             s.score = None
             s.score_confirmed = False
+            s.save()
 
     if util.all_scores_confirmed(score.match):
         update_ratings(score.match)

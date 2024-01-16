@@ -22,7 +22,7 @@ class Rating(models.Model):
     sigma = models.FloatField()
 
     def __str__(self):
-        return '{} {}'.format(self.user, self.game)
+        return f'{self.user} {self.game}'
 
 
 class Queue(models.Model):
@@ -32,7 +32,7 @@ class Queue(models.Model):
     match_format = models.CharField(max_length=15)
 
     def __str__(self):
-        return '{} {}'.format(self.game.game_name, self.queue_name)
+        return f'{self.game.game_name} {self.queue_name}'
 
 
 class Match(models.Model):
