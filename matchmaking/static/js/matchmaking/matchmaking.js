@@ -72,39 +72,40 @@ function find_matches() {
 }
 
 function get_data_lookup() {
-    if (_data_lookup === undefined) {
-        _data_lookup = {
-            'searching': {
-                'text': 'Searching for a match - ',
-                'btn': () => abortQueueingBtn(),
-                'img': get_static_url('img/Utility/multicolor/search.png'),
-                'btn_click': () => stop_queueing(),
-                'hide_timer': false
-            },
-            'match_found': {
-                'text': 'Match found! - ',
-                'btn': () => goToMatchBtn(),
-                'img': get_static_url('img/Utility/multicolor/done.png'),
-                'btn_click': () => go_to_match(),
-                'hide_timer': true
-            },
-            'cancel': {
-                'text': 'Canceled search',
-                'btn': () => ``,
-                'img': get_static_url('img/Utility/multicolor/cancel.png'),
-                'btn_click': () => {},
-                'hide_timer': true
-            },
-            'not_searching': {
-                'text': 'Find new matches',
-                'btn': () => findMatchBtn(),
-                'img': get_static_url('img/Utility/multicolor/create.png'),
-                'btn_click': () => find_matches(),
-                'hide_timer': true
-            }
-        }
+    if (!(typeof _data_lookup === "undefined")) {
+        return _data_lookup
     }
 
+    _data_lookup = {
+        'searching': {
+            'text': 'Searching for a match - ',
+            'btn': () => abortQueueingBtn(),
+            'img': get_static_url('img/Utility/multicolor/search.png'),
+            'btn_click': () => stop_queueing(),
+            'hide_timer': false
+        },
+        'match_found': {
+            'text': 'Match found! - ',
+            'btn': () => goToMatchBtn(),
+            'img': get_static_url('img/Utility/multicolor/done.png'),
+            'btn_click': () => go_to_match(),
+            'hide_timer': true
+        },
+        'cancel': {
+            'text': 'Canceled search',
+            'btn': () => ``,
+            'img': get_static_url('img/Utility/multicolor/cancel.png'),
+            'btn_click': () => {},
+            'hide_timer': true
+        },
+        'not_searching': {
+            'text': 'Find new matches',
+            'btn': () => findMatchBtn(),
+            'img': get_static_url('img/Utility/multicolor/create.png'),
+            'btn_click': () => find_matches(),
+            'hide_timer': true
+        }
+    }
     return _data_lookup
 }
 

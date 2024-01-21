@@ -60,7 +60,7 @@ def enough_time_passed(players, quality):
         player_timestamp = Ticket.objects.get(user=player.user).timestamp
         now = datetime.now(timezone.utc)
 
-        if (now-player_timestamp)/MAX_WAIT_TIME < 1-quality:
+        if (now - player_timestamp) / MAX_WAIT_TIME < 1 - quality:
             return False
     return True
 
@@ -156,9 +156,9 @@ def run_continuously(interval=1):
 
 def get_team_ratings_array(teams):
     ratings = []
-    for team in teams:
+    for team_num in teams:
         r = []
-        for player in team:
+        for player in teams[team_num]:
             r.append(player.rating)
         ratings.append(r)
     return ratings
@@ -166,21 +166,20 @@ def get_team_ratings_array(teams):
 
 def get_ranks(teams, scores):
     res = []
-    for team in teams:
-        res.append(scores.get(user=team[0].user).score)
+    for team_num in teams:
+        res.append(scores.get(user=teams[team_num][0].user).score)
     ranks = [sorted(res).index(x) for x in res]
     return ranks[::-1]
 
 
 def update_ratings(match: Match):
     scores = Score.objects.filter(match=match)
-    teams = []
+    teams = {}
     for score in scores:
-        while len(teams) <= score.team:
-            teams.append([])
+        if score.team not in teams:
+            teams[score.team] = []
 
         rating = Rating.objects.get(user=score.user, game=score.match.queue.game)
-        # PyCharm and Qodana complain about this line, but it works, so I don't understand what's wrong
         teams[score.team].append(Player(user=score.user,
                                         rating=trueskill.Rating(mu=rating.mu, sigma=rating.sigma)))
 

@@ -8,7 +8,7 @@ from django.contrib.auth import authenticate, login
 from django.contrib import messages
 from django.core import serializers
 from django.templatetags.static import static
-from django.shortcuts import render, redirect, reverse, HttpResponse, get_object_or_404
+from django.shortcuts import render, redirect, reverse, HttpResponse, get_object_or_404, Http404
 from matchmaking.models import *
 from datetime import datetime, timezone
 from http import HTTPStatus
@@ -192,7 +192,7 @@ def set_match_team_name(request):
     try:
         score = Score.objects.get(user=request.user, match_id=match_id)
     except Score.DoesNotExist:
-        return HttpResponse(HTTPStatus.NOT_FOUND)
+        raise Http404
 
     for teammate in Score.objects.filter(match_id=match_id, team=score.team):
         teammate.team_name = team_name
@@ -212,8 +212,8 @@ def set_match_score(request):
     score = int(request.POST['score'])
 
     score_filter = Score.objects.filter(match_id=match_id, team=team_num)
-    if len(score_filter) == 0:
-        return HttpResponse(HTTPStatus.NOT_FOUND)
+    if not score_filter:
+        raise Http404
 
     for score_obj in score_filter:
         if score_obj.score is not None:
@@ -242,7 +242,7 @@ def set_score_confirmed(request):
     try:
         score = Score.objects.get(user=request.user, match_id=request.POST['match_id'])
     except Score.DoesNotExist:
-        return HttpResponse(HTTPStatus.NOT_FOUND)
+        raise Http404
 
     if bool(request.POST['correct']):
         score.score_confirmed = True

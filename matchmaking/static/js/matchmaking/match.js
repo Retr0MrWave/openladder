@@ -109,8 +109,8 @@ function score_confirmation_mode() {
     $confirm_btn.text('Confirm scores')
     $deny_btn.text('Deny scores')
 
-    $confirm_btn.appendTo(submit_btn.parent())
-    $deny_btn.appendTo(submit_btn.parent())
+    $confirm_btn.appendTo($submit_btn.parent())
+    $deny_btn.appendTo($submit_btn.parent())
     $submit_btn.remove()
 }
 
