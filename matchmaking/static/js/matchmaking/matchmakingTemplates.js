@@ -38,3 +38,36 @@ const navMMBadge = (queue_name, queue_time) => `
     </div>
 </a>
 `
+
+const matchHistoryTemplate = (match_id, match_title) => `
+<div class="card mb-3" style="user-select: none" id="match-history-${match_id}">
+    <a href="/matchmaking/match/${match_id}">
+        <div class="card-body clearfix match-card">
+            <div class="float-start fs-3 fw-semibold">
+                <span class="match-card-title">${match_title}</span>
+            </div>
+            <div class="float-end">
+                <div class="float-start mt-1 me-3 match-rating-container">
+                    <span class="" style="width: 64px" class="match-rating-data"></span>
+                </div>
+                <div class="float-end match-choose-container">
+                    <img class="match-arrow-right"
+                         src="${get_static_url('img/Utility/white/arrow_right_white.svg')}" width="20px"
+                         alt="go to game queues"
+                         style="vertical-align: -webkit-baseline-middle;">
+                </div>
+            </div>
+        </div>
+    </a>
+</div>
+`
+
+const ratingGainCardTemplate = (rating_after, rating_delta) => `
+${rating_after} 
+<span class="rating-gain">${rating_delta}</span>
+`
+
+const ratingLossCardTemplate = (rating_after, rating_delta) => `
+${rating_after}
+<span class="rating-delta">${rating_delta}</span>
+`

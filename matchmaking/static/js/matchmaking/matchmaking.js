@@ -226,36 +226,31 @@ function poll_and_update_rating_data() {
 function poll_and_update_match_history() {
     $.post('/api/mm/get_match_history/', { num_per_page: 10, csrfmiddlewaretoken: get_csrf_token() }, function (data) {
         console.log(data)
+        let $match_history_container = $('.match-history')
 
-        $('.match-history').children().not('.template-card').remove()
+        let $match_history_spinner = $match_history_container.find('.match-history-loading')
+        if ($match_history_spinner.length) {
+            $match_history_spinner.remove()
+        }
 
-        let $template_card = $('.template-card')
+        $.each(data, function (i, match) {
+            // match history card already exists
+            let card_id = `#match-history-${match.match_id}`
+            if ($match_history_container.find(card_id).length) return
 
-        data.forEach(function (match) {
-            let $card = $template_card.clone().appendTo('.match-history')
+            let card_title = `${match.queue} at ${match.timestamp}`
+            $match_history_container.append(matchHistoryTemplate(match.match_id, card_title))
 
-            $card.removeClass('template-card placeholder')
-
-            $card.children('a').attr('href', '/matchmaking/match/' + match['match_id'].toString())
-
-            let $card_body = $card.children('a').children('.card-body').first()
-
-            $card_body.children('.float-start').children().first().text(match['queue'] + ' at ' + match['timestamp'])
-
-            let $rating_span = $card_body.children('.float-end').children('.match-rating-container').children().first()
+            let $card = $match_history_container.find(card_id)
+            let $rating_data = $card.find('.match-rating-data')
 
             if (match['rating_delta'] >= 0) {
-                $rating_span.html(match['rating_after'].toString() + ' (<span class=\"rating-gain">+' + match['rating_delta'].toString() + '</span>)')
+                $rating_data.html(ratingGainCardTemplate(match['rating_after'], match['rating_delta']))
             } else {
-                $rating_span.html(match['rating_after'].toString() + ' (<span class=\"rating-loss">' + match['rating_delta'].toString() + '</span>)')
+                $rating_data.html(ratingLossCardTemplate(match['rating_after'], match['rating_delta']))
             }
-
-            $rating_span.removeClass('placeholder-glow disabled placeholder')
-            $rating_span.removeAttr('style')
 
             $card.css('display', 'inherit')
         })
-
-        $template_card.css('display', 'none')
     })
 }
