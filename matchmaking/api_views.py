@@ -244,7 +244,7 @@ def set_score_confirmed(request):
     except Score.DoesNotExist:
         raise Http404
 
-    if bool(request.POST['correct']):
+    if request.POST['correct'] == 'true':
         score.score_confirmed = True
         score.save()
     else:
