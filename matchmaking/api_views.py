@@ -40,7 +40,7 @@ def stop_queueing(request):
     except Ticket.DoesNotExist:
         pass
 
-    return HttpResponse(status=HTTPStatus.NO_CONTENT)
+    return HttpResponse(status=HTTPStatus.OK)
 
 
 @login_required
