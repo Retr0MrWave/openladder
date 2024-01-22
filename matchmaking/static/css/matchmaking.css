@@ -1,0 +1,61 @@
+.mm-stat-card {
+    user-select: none;
+
+    transition-duration: .3s;
+}
+
+.mm-stat-card:hover {
+    background-color: #233d3d;
+}
+
+.mm-stat-card .mm-stat-card-subtext {
+    color: white;
+    transition-duration: .1s;
+}
+
+.mm-stat-card:hover .mm-stat-card-subtext {
+    color: #a6a4a4;
+}
+
+a {
+    color: inherit;
+}
+
+.match-card {
+    transition-duration: .3s;
+}
+
+.match-card:hover {
+    background-color: #233d3d;
+}
+
+.match-card .match-card-title {
+    background: linear-gradient(to right, rgba(100, 200, 200, 0), rgba(100, 200, 200, 0)),
+                linear-gradient(to right, rgba(255, 0, 0, 1), rgba(255, 0, 180, 1), rgba(0, 100, 200, 1));
+    background-size: 100% 0.1em, 0 0.1em;
+    background-position: 100% 100%, 0 100%;
+    background-repeat: no-repeat;
+    text-decoration: none;
+    transition: background-size 400ms;
+}
+
+.match-card:hover .match-card-title {
+    background-size: 0 0.1em, 100% 0.1em;
+}
+
+.match-card .match-arrow-right {
+    transform: translateX(-3px);
+    transition-duration: .3s;
+}
+
+.match-card:hover .match-arrow-right {
+    transform: translateX(7px);
+}
+
+.rating-gain {
+    color: darkgreen;
+}
+
+.rating-loss {
+    color: darkred;
+}

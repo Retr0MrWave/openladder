@@ -1,0 +1,20 @@
+{% extends 'templates/_base.html' %}
+{% load static %}
+
+{% block load_css %}
+    <link rel="stylesheet" href="{% static 'css/queue_list.css' %}"/>
+{% endblock %}
+
+{% block title %} Home {% endblock %}
+
+{% block body %}
+    {% include 'templates/_nav.html' with pagename="Matchmaking" %}
+    <div class="container">
+        <h1>{{ title }}</h1>
+        <hr>
+        {% for queue in queue_list %}
+            {% include 'matchmaking/queue/single_queue.html' %}
+        {% endfor %}
+    </div>
+
+{% endblock %}

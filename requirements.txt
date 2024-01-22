@@ -1,2 +1,5 @@
 Django~=5.0a1
 mysqlclient~=2.2.0
+trueskill~=0.4.5
+django-debug-toolbar==4.1.0
+schedule~=1.2.1

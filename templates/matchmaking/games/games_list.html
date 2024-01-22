@@ -1,0 +1,26 @@
+{% extends 'templates/_base.html' %}
+{% load static %}
+
+{% block load_css %}
+    <link rel="stylesheet" href="{% static 'css/games_list.css' %}"/>
+{% endblock %}
+{% block title %} Home {% endblock %}
+
+{% block body %}
+    {% include 'templates/_nav.html' with pagename="Matchmaking" %}
+    <div class="container">
+        <h1>{{ title }}</h1>
+        <hr>
+        {% for game in games_list %}
+            {% include 'matchmaking/games/single_game.html' %}
+        {% endfor %}
+    </div>
+
+    <script>
+        $(document).ready(function () {
+            poll_and_update_rating_data()
+            poll_rating_data_intervalID = setInterval(poll_and_update_rating_data, 5000)
+        })
+    </script>
+
+{% endblock %}

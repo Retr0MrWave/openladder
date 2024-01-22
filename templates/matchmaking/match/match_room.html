@@ -1,0 +1,77 @@
+{% extends 'templates/_base.html' %}
+{% load static %}
+
+{% block title %} Match {% endblock %}
+{% block load_js %}
+    <script type="text/javascript" src="{% static 'js/matchmaking/matchTemplates.js' %}"></script>
+    <script type="text/javascript" src="{% static 'js/matchmaking/match.js' %}"></script>
+{% endblock %}
+{% block body %}
+    {% include 'templates/_nav.html' with pagename="Match" %}
+    <div class="container">
+        <div class="row">
+        {% for team in teams %}
+            <div class="col">
+            <div>
+                <span class="fs-3 fw-semibold"
+                      style="display: inline-block"
+                      id="team-table-{{ team.num }}-title">{{ team.name }}</span>
+                {% if team.num == user_team %}
+                <span id="team-table-{{ team.num }}-edit-btn-container">
+                    <img src="{% static 'img/Utility/white/edit_white.svg' %}"
+                         style="margin-left: 8px; vertical-align: sub; cursor: pointer"
+                         onclick="rename_match_team({{ match_id }}, {{ team.num }})">
+                </span>
+                <span id="team-table-{{ team.num }}-edit-apply-container" style="display: none">
+                    <img src="{% static 'img/Utility/white/done_white.svg' %}"
+                         id="team-table-{{ team.num }}-edit-apply-btn"
+                         style="margin-left: 8px; vertical-align: sub; cursor: pointer">
+                    <img src="{% static 'img/Utility/white/close_white.svg' %}"
+                         id="team-table-{{ team.num }}-edit-cancel-btn"
+                         style="margin-left: 8px; vertical-align: sub; cursor: pointer">
+                </span>
+                {% endif %}
+            </div>
+            <table class="table table-dark table-striped" id="team-table-{{ team.num }}">
+                <thead>
+                    <th scope="col">#</th>
+                    <th scope="col">Username</th>
+                </thead>
+                <tbody>
+                    {% for user in team.users %}
+                        <tr>
+                            <th scope="row">{{ forloop.counter }}</th>
+                            <td class="player-cell" id="{{ user.user_id }}">
+                                {{ user.username }}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            <div class="input-group mt-3 mb-3 team-score-input-container" data-team="{{ team.num }}"
+                 style="width: 150px" id="team-table-{{ team.num }}-score-input">
+                <span class="input-group-text" id="basic-addon1">Score</span>
+                <input type="number" class="form-control team-score-input"
+                       placeholder="{{ team.name }} score" aria-label="Score" value="{{ team.score|default:0 }}">
+            </div>
+            </div>
+        {% endfor %}
+        </div>
+
+    </div>
+    <div class="container btns-container">
+        <a class="btn btn-primary me-3 score-submit-btn" onclick="submit_scores()" data-match_id="{{ match_id }}">Submit scores</a>
+    </div>
+
+    <script type="text/javascript">
+    let poll_match_status_intervalID = 0;
+
+    $(document).ready(function () {
+        fill_player_table()
+
+        poll_match_status({{ match_id }})
+        poll_match_status_intervalID = setInterval(() => poll_match_status({{ match_id }}), 2000)
+    })
+    </script>
+{% endblock %}

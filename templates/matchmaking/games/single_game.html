@@ -1,0 +1,25 @@
+{% load static %}
+<a href="{{ game.url }}">
+<div class="card mb-3" style="user-select: none">
+        <div class="card-body clearfix game-card">
+            <div class="float-start fs-3 fw-semibold">
+                <span class="game-card-title">{{ game.name }}</span>
+
+                {% if game.has_icon %}
+                    <img src="{{ game.icon_url }}" style="margin-left: 7px" alt="match type" width="25px" height="25px">
+                {% endif %}
+            </div>
+            <div class="float-end">
+                <div class="float-start mt-1 me-3 game-rating-container" data-game="{{ game.id }}">
+                    <span class="placeholder-glow disabled placeholder" style="width: 64px"></span>
+                </div>
+                <div class="float-end game-choose-container">
+                    <img class="game-arrow-right"
+                         src="{% static 'img/Utility/white/arrow_right_white.svg' %}" width="20px"
+                         alt="go to game queues"
+                         style="vertical-align: -webkit-baseline-middle;">
+                </div>
+            </div>
+        </div>
+</div>
+</a>
