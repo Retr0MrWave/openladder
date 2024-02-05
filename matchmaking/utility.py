@@ -1,6 +1,7 @@
 import enum
 import json
 import time
+import math
 
 from django.core import serializers
 from django.templatetags.static import static
@@ -173,3 +174,14 @@ def all_scores_confirmed(match: Match) -> bool:
         if not score.score_confirmed:
             return False
     return True
+
+
+def rating_history(user, game: Game):
+    scores = Score.objects.filter(user=user, match__queue__game=game).order_by('-match__timestamp')[:10]
+    res = []
+    for score in scores:
+        res.append({
+            'x': score.match.timestamp.strftime('%Y-%m-%d %H:%M:%S'),
+            'y': math.floor(score.rating_after * 100) if score.rating_after is not None else 0
+        })
+    return res[::-1]

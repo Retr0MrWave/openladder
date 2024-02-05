@@ -163,6 +163,35 @@ def get_match_history(request):
 
 
 @login_required
+@post_only()
+def get_user_stats(request):
+    try:
+        most_played_game = Rating.objects.filter(user=request.user).order_by('-mu')[0].game
+    except IndexError:
+        return HttpResponse(status=HTTPStatus.NO_CONTENT)
+
+    rank = list(Rating.objects.filter(game=most_played_game).order_by('-mu')).index(Rating.objects.get(user=request.user, game=most_played_game)) + 1
+
+    num_matches = len(Match.objects.filter(score__user=request.user, queue__game=most_played_game))
+
+    return HttpResponse(json.dumps({
+        'most_played_game_id': most_played_game.game_id,
+        'most_played_game': most_played_game.game_name,
+        'rank': rank,
+        'num_matches': num_matches
+    }), content_type='application/json')
+
+
+@login_required
+@post_only(required_args=['game_id'])
+def get_game_stats(request):
+    game_id = request.POST['game_id']
+    rating_history = util.rating_history(request.user, game_id)
+
+    return HttpResponse(json.dumps(rating_history), content_type='application/json')
+
+
+@login_required
 @post_only(required_args=['match_id', 'team_name'])
 def set_match_team_name(request):
     match_id = int(request.POST['match_id'])

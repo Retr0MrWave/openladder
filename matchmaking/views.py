@@ -87,7 +87,25 @@ def match_room(request, match_id):
     return render(request, 'matchmaking/match/match_room.html', locals())
 
 
-@login_required()
+@login_required
 def found_match(request):
     match_id = Match.objects.get(score__user=request.user, has_concluded=False).match_id
     return redirect(f'/matchmaking/match/{match_id}')
+
+
+@login_required
+def stats_home(request):
+    games = list(Game.objects.all())
+    games_list = []
+    for game in games:
+        has_icon, icon_url = util.get_icon(game.game_id)
+        game_item = ListItem(f'/stats/{game.game_id}/', game.game_id, game.game_name,
+                             has_icon=has_icon, icon_url=icon_url)
+        games_list.append(game_item)
+    return render(request, 'stats/stats.html', locals())
+
+
+@login_required
+def game_stats(request, game_id):
+    game_name = Game.objects.get(game_id=game_id).game_name
+    return render(request, 'stats/game_stats.html', locals())

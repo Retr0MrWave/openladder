@@ -1,0 +1,18 @@
+.mm-stat-card {
+    user-select: none;
+
+    transition-duration: .3s;
+}
+
+.mm-stat-card:hover {
+    background-color: #233d3d;
+}
+
+.mm-stat-card .mm-stat-card-subtext {
+    color: white;
+    transition-duration: .1s;
+}
+
+.mm-stat-card:hover .mm-stat-card-subtext {
+    color: #a6a4a4;
+}
