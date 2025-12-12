@@ -127,7 +127,6 @@ def tick():
         match.save()
         create_scores(match, max_quality_match)
         delete_tickets(max_quality_match)
-        # print("MATCH FOUND!!!")
 
         new_matches.append(match)
 

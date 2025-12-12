@@ -25,19 +25,23 @@
             <canvas class="rating-chart" data-game_id="{{ game_id }}"></canvas>
         </div>
         <h2>Leaderboard</h2>
-        <table class="table-bordered table-responsive">
-            <tr>
-                <th>#</th>
-                <th>Name</th>
-                <th>Rating</th>
-            </tr>
-            {% for player in leaderboard %}
-            <tr {% if player.bold %} style="font-weight: bold" {% endif %} >
-                <td>{{ player.pos }}</td>
-                <td>{{ player.name }}</td>
-                <td>{{ player.rating }}</td>
-            </tr>
-            {% endfor %}
+        <table class="table table-hover table-bordered table-striped">
+            <thead>
+                <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">Name</th>
+                    <th scope="col">Rating</th>
+                </tr>
+            </thead>
+            <tbody class="table-group-divider">
+                {% for player in leaderboard %}
+                <tr {% if player.bold %} class="table-primary" {% endif %} >
+                    <td>{{ player.pos }}</td>
+                    <td>{{ player.name }}</td>
+                    <td>{{ player.rating }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
         </table>
         
         <script>
