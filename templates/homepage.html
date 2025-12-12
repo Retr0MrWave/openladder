@@ -6,7 +6,20 @@
     <div class="container">
         <h1>Welcome home, {{ user_first_name|default:"User" }}! 👋</h1>
         <hr>
-        <h4>Sorry, nothing to show here.</h4>
+        <div class="card m-2" style="width: 18rem;">
+            <div class="card-body">
+                <h5 class="card-title">Matchmaking</h5>
+                <p class="card-text">Hop into a game with an opponent of similar skill, or find a team to play with</p>
+                <a href="/matchmaking/" class="btn btn-primary">Open</a>
+            </div>
+        </div>
+        <div class="card m-2" style="width: 18rem;">
+            <div class="card-body">
+                <h5 class="card-title">Statistics</h5>
+                <p class="card-text">Analyse your performance at a glance or compare your rating to others</p>
+                <a href="/stats/" class="btn btn-primary">Open</a>
+            </div>
+        </div>
     </div>
 
 {% endblock %}

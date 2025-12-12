@@ -11,6 +11,8 @@ from http import HTTPStatus
 from matchmaking import utility as util
 from matchmaking.matchmaker import update_ratings
 
+# This file contains views which, instead of serving a webpage, return some data in JSON format, usually for
+# processing by JavaScript on the front end to allow for dynamic elements
 
 def post_only(required_args: list = None):
     def post_only_decorator(func):
@@ -168,7 +170,7 @@ def get_user_stats(request):
     try:
         most_played_game = Rating.objects.filter(user=request.user).order_by('-mu')[0].game
     except IndexError:
-        return HttpResponse(status=HTTPStatus.NO_CONTENT)
+        return HttpResponse(status=HTTPStatus.NOT_FOUND)
 
     rank = list(Rating.objects.filter(game=most_played_game).order_by('-mu')).index(Rating.objects.get(user=request.user, game=most_played_game)) + 1
 
