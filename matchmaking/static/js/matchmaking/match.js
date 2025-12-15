@@ -1,4 +1,5 @@
 let poll_teams_data
+let teams_being_edited = {}
 
 function show_edit_apply_btns(team_id) {
     $(`#team-table-${team_id}-edit-btn-container`).css('display', 'none')
@@ -16,6 +17,7 @@ function bind_apply_btn_listener(match_id, team_id) {
     $(id).unbind('click')
     $(id).click(function () {
         rename_match_team_apply(match_id, team_id)
+        teams_being_edited[team_id] = false
     })
 }
 
@@ -25,11 +27,13 @@ function bind_cancel_btn_listener(match_id, team_id) {
     $(id).unbind('click')
     $(id).click(function () {
         rename_match_team_cancel(match_id, team_id)
+        teams_being_edited[team_id] = false
     })
 }
 
 function rename_match_team(match_id, team_id) {
     console.log(match_id, team_id)
+    teams_being_edited[team_id] = true
     show_edit_apply_btns(team_id)
 
     bind_apply_btn_listener(match_id, team_id)
@@ -118,6 +122,13 @@ function poll_match_status(match_id) {
     $.post('/api/mm/get_match_data/', {match_id: match_id, csrfmiddlewaretoken: get_csrf_token()}, function (data) {
         poll_teams_data = data['teams']
         console.log(data)
+
+        for (const team of data['teams']) {
+            if (!(team.num in teams_being_edited) || !teams_being_edited[team.num]) {
+                console.log('rename team #', team.num, 'to', team.name)
+                $(`#team-table-${team.num}-title`).html(team.name)
+            }
+        }
 
         if (data['has_concluded']) {
             $('.team-score-input').each(function () {
