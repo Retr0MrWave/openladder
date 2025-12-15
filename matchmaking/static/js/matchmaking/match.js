@@ -121,12 +121,14 @@ function poll_match_status(match_id) {
 
         if (data['has_concluded']) {
             $('.team-score-input').each(function () {
-                $(this).prop('disabled', true)
+                let team_num = $(this).parent().data('team')
+                $(this).prop('disabled', true).val(data['teams'][team_num]['score'])
             })
             $('.btns-container').remove()
         } else if (data['needs_confirmation']) {
             $('.team-score-input').each(function () {
-                $(this).prop('disabled', true)
+                let team_num = $(this).parent().data('team')
+                $(this).prop('disabled', true).val(data['teams'][team_num]['score'])
             })
             score_confirmation_mode()
         }

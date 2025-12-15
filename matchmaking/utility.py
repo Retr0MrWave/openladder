@@ -1,6 +1,7 @@
 import enum
 import json
 import time
+import math
 
 from django.core import serializers
 from django.templatetags.static import static
@@ -22,7 +23,7 @@ class QueueingStatus(enum.Enum):
     MATCH_FOUND = 'match_found'
     CANCELED = 'canceled'
 
-
+# Function returns the path to the icon for a certain game or queue
 def get_icon(game_id, queue_id: int = -1) -> tuple:
     lookup = {
         1: {
@@ -139,7 +140,7 @@ class Team:
             'score': self.score
         }
 
-
+# Function organises players from a match into a list of dictionaries, each containing players of one team
 def get_match_teams(match_id) -> list[dict]:
     scores = Score.objects.filter(match__match_id=match_id).select_related('match')
     return list([team.get() for team in make_teams(scores)])
@@ -158,7 +159,7 @@ def make_teams(scores: list[Score]) -> list[Team]:
 
     return teams
 
-
+# Returns true if all scores for a match have been filled in, and false otherwise
 def all_scores_not_none(match: Match) -> bool:
     scores = Score.objects.filter(match=match)
     for score in scores:
@@ -166,10 +167,21 @@ def all_scores_not_none(match: Match) -> bool:
             return False
     return True
 
-
+# Returns true if all scores for a match have confirmed, and false otherwise
 def all_scores_confirmed(match: Match) -> bool:
     scores = Score.objects.filter(match=match)
     for score in scores:
         if not score.score_confirmed:
             return False
     return True
+
+# Returns rating history of a player in the format for chartjs
+def rating_history(user, game: Game):
+    scores = Score.objects.filter(user=user, match__queue__game=game).order_by('-match__timestamp')[:10]
+    res = []
+    for score in scores:
+        res.append({
+            'x': score.match.timestamp.strftime('%Y-%m-%d %H:%M:%S'),
+            'y': math.floor(score.rating_after * 100) if score.rating_after is not None else 0
+        })
+    return res[::-1]

@@ -18,5 +18,7 @@ urlpatterns = [
     path('matchmaking/<int:game_id>/', views.list_queues),
     path('matchmaking/', views.queue_status, name='status'),
     path('matchmaking/match/<int:match_id>/', views.match_room),
-    path('matchmaking/found_match/', views.found_match)
+    path('matchmaking/found_match/', views.found_match),
+    path('stats/', views.stats_home),
+    path('stats/<int:game_id>/', views.game_stats)
 ] + static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)

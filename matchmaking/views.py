@@ -1,3 +1,4 @@
+import math
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth import authenticate, login
@@ -7,6 +8,8 @@ from matchmaking.models import *
 from matchmaking import utility as util
 from matchmaking.utility import ListItem
 
+# All views are methods which fetch data needed for a template and then serving that template with the context
+# Views with more complicated processing in them have separate annotation
 
 @login_required
 def homepage(request):
@@ -87,7 +90,36 @@ def match_room(request, match_id):
     return render(request, 'matchmaking/match/match_room.html', locals())
 
 
-@login_required()
+@login_required
 def found_match(request):
     match_id = Match.objects.get(score__user=request.user, has_concluded=False).match_id
     return redirect(f'/matchmaking/match/{match_id}')
+
+
+@login_required
+def stats_home(request):
+    games = list(Game.objects.all())
+    games_list = []
+    for game in games:
+        has_icon, icon_url = util.get_icon(game.game_id)
+        game_item = ListItem(f'/stats/{game.game_id}/', game.game_id, game.game_name,
+                             has_icon=has_icon, icon_url=icon_url)
+        games_list.append(game_item)
+    return render(request, 'stats/stats.html', locals())
+
+# In addition to usual context fetching, this view also sorts everyone in the game by their rating
+# And
+@login_required
+def game_stats(request, game_id):
+    game_name = Game.objects.get(game_id=game_id).game_name
+    ratings = list(Rating.objects.filter(game_id=game_id).order_by('-mu'))
+    leaderboard = []
+    for rating in ratings:
+        leaderboard.append({
+            'pos': ratings.index(rating) + 1,
+            'name': rating.user.username,
+            'rating': math.floor(rating.mu * 100) if rating.mu is not None else 0,
+            'bold': rating.user == request.user
+        })
+    print(leaderboard)
+    return render(request, 'stats/game_stats.html', locals())

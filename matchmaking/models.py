@@ -2,6 +2,7 @@ from django.db import models
 from django.conf import settings
 from datetime import datetime
 
+# This file is a data dictionary that django uses to create the SQL database
 
 class Game(models.Model):
     game_id = models.AutoField(primary_key=True)
@@ -41,6 +42,9 @@ class Match(models.Model):
     timestamp = models.DateTimeField()
     has_concluded = models.BooleanField(default=False)
 
+    def __str__(self):
+        return f'Match #{self.match_id}: {self.queue}'
+
     class Meta:
         verbose_name_plural = 'matches'
 
@@ -58,6 +62,9 @@ class Score(models.Model):
     stat1 = models.FloatField(blank=True, null=True)
     stat2 = models.FloatField(blank=True, null=True)
     stat3 = models.FloatField(blank=True, null=True)
+
+    def __str__(self):
+        return f'#{self.match.match_id}: {self.user}'
 
 
 class Ticket(models.Model):

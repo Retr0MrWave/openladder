@@ -15,7 +15,7 @@ class Player:
         self.user = user
         self.rating = rating
 
-
+# Split the format string from db into an array of team sizes
 def split_format(match_format):
     num_players_per_match = 0
     team_sizes = []
@@ -24,7 +24,7 @@ def split_format(match_format):
         team_sizes.append(int(p))
     return num_players_per_match, team_sizes
 
-
+# Get ratings for all players from the db and turn it into a TrueSkill object
 def get_ratings(tickets):
     players = []
     for ticket in tickets:
@@ -33,7 +33,8 @@ def get_ratings(tickets):
         players.append(Player(user=ticket.user, rating=trueskill.Rating(mu, sigma)))
     return players
 
-
+# Sort players in a "fair" order, meaning first comes the lowest rated player, then the highest, then the second lowest,
+# then the second highest, etc.
 def fair_sort(players):
     players.sort(key=lambda player: player.rating.mu)
     _len = len(players)
@@ -45,7 +46,7 @@ def fair_sort(players):
         new_players.append(players[_len//2])
     return new_players
 
-
+# Split players into arrays representing teams
 def split_into_teams(arr, team_sizes):
     teams = []
     current_index = 0
@@ -54,7 +55,9 @@ def split_into_teams(arr, team_sizes):
         current_index += team_size
     return teams
 
-
+# Check if enough the player has spent enough time in the queue to settle for a match of this quality
+# This is done so that a player that has just joined a queue can wait a bit in case a better quality match is found
+# instead of immediately putting them into a bad one
 def enough_time_passed(players, quality):
     for player in players:
         player_timestamp = Ticket.objects.get(user=player.user).timestamp
@@ -64,7 +67,7 @@ def enough_time_passed(players, quality):
             return False
     return True
 
-
+# Create Score objects for this match in the db
 def create_scores(match, teams):
     for i in range(len(teams)):
         team_name = f'Team of {teams[i][0].user.first_name}'
@@ -72,13 +75,15 @@ def create_scores(match, teams):
             score = Score(match=match, user=player.user, team=i, team_name=team_name)
             score.save()
 
-
+# Remove players who found a match from the queue
 def delete_tickets(teams):
     for team in teams:
         for player in team:
             Ticket.objects.get(user=player.user).delete()
 
-
+# This function runs every 2 seconds and tries to find the highest quality match in each queue
+# Then for this match it checks if all players are ok to settle for a match of this quality (see enough_time_passed)
+# And if they are - removes them from the queue and puts them in a match
 def tick():
     new_matches = []
 
@@ -122,7 +127,6 @@ def tick():
         match.save()
         create_scores(match, max_quality_match)
         delete_tickets(max_quality_match)
-        # print("MATCH FOUND!!!")
 
         new_matches.append(match)
 
@@ -153,7 +157,7 @@ def run_continuously(interval=1):
     continuous_thread.start()
     return cease_continuous_run
 
-
+# Get ratings of everyone in the team as an array
 def get_team_ratings_array(teams):
     ratings = []
     for team_num in teams:
@@ -163,7 +167,8 @@ def get_team_ratings_array(teams):
         ratings.append(r)
     return ratings
 
-
+# Get ranks of each team in a match (for games with 2 teams this is just 0 for the winner and 1 for the loser
+# in multi team games it's what place the team got with the winner being 0th place, runner-up 1st and so on)
 def get_ranks(teams, scores):
     res = []
     for team_num in teams:
@@ -171,7 +176,7 @@ def get_ranks(teams, scores):
     ranks = [sorted(res).index(x) for x in res]
     return ranks[::-1]
 
-
+# After a match has concluded, this function gathers participants ratings and updates them based on the matches result
 def update_ratings(match: Match):
     scores = Score.objects.filter(match=match)
     teams = {}
