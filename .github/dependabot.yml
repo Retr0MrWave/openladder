@@ -12,3 +12,14 @@ updates:
     groups:
       python-dependencies:
         patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: monthly
+    # pnpm won't install versions published less than a day ago, so give new ones time
+    cooldown:
+      default-days: 3
+    groups:
+      frontend-dependencies:
+        patterns: ["*"]

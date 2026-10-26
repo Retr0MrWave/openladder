@@ -22,6 +22,9 @@ games and sports.
     vendored, so never edit it)
   - `management/commands/`: `runserver_custom` (dev server + matchmaker),
     `seed_demo`
+- `frontend/`: the new SvelteKit SPA (TypeScript, Tailwind), built with
+  `adapter-static`. Config is in `vite.config.ts`; there is no
+  `svelte.config.js` since SvelteKit 3
 
 The frontend is being migrated to a SvelteKit SPA styled with Tailwind, backed
 by a Django Ninja JSON API. Check the GitHub issues before starting on
@@ -40,6 +43,17 @@ uv run pytest                                 # tests
 uv run ruff check . && uv run ruff format .   # lint + format
 uv run manage.py makemigrations --check --dry-run
 uv add <pkg>  /  uv add --dev <pkg>           # dependencies (never pip)
+```
+
+Run the frontend's commands in `frontend/` with pnpm (Node 24+):
+
+```sh
+pnpm install
+pnpm exec playwright install --only-shell chromium  # once, for component tests
+pnpm dev                                            # :5173, proxies /api to Django on :8000
+pnpm lint && pnpm check && pnpm test && pnpm build
+pnpm format
+pnpm add -D <pkg>                                   # dependencies (never npm or yarn)
 ```
 
 `trueskill` emits a harmless `SyntaxWarning` on Python 3.14. Set

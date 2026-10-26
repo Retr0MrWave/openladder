@@ -73,6 +73,25 @@ example `1,1` for 1v1 or `2,2` for 2v2.
 The JSON API lives under `/api/v1/`. In debug mode, its interactive docs are
 at <http://127.0.0.1:8000/api/v1/docs>.
 
+### New frontend
+
+The SvelteKit app that will replace the current pages lives in `frontend/`.
+It needs [Node.js](https://nodejs.org/) 24 or later and
+[pnpm](https://pnpm.io/installation):
+
+```sh
+cd frontend
+pnpm install
+pnpm exec playwright install --only-shell chromium  # browser for the component tests
+pnpm dev                                            # http://localhost:5173
+```
+
+The dev server forwards `/api`, `/admin` and `/static` to Django on port 8000,
+so keep `runserver_custom` running alongside it. Until the app has its own
+login page, log in on the Django site at <http://localhost:8000>. Browsers
+share cookies between ports on the same host name, so the session carries over
+to the dev server.
+
 ## Development
 
 ```sh
@@ -80,6 +99,16 @@ uv run pre-commit install  # lint and format on every commit
 uv run pytest              # run the tests
 uv run ruff check .        # lint
 uv run ruff format .       # format
+```
+
+In `frontend/`:
+
+```sh
+pnpm lint    # Prettier and ESLint
+pnpm format  # format with Prettier
+pnpm check   # type-check
+pnpm test    # Vitest; component tests run in headless Chromium
+pnpm build   # static build in frontend/build/
 ```
 
 Configuration is read from environment variables or a `.env` file; see
