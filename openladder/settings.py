@@ -38,6 +38,8 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    # Serves the API docs' assets locally instead of from a CDN
+    "ninja",
     "matchmaking",
 ]
 
