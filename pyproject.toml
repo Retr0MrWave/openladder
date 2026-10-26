@@ -22,4 +22,21 @@ package = false
 [dependency-groups]
 dev = [
     "django-debug-toolbar>=8.0.0",
+    "pre-commit>=4.7.0",
+    "pytest>=9.1.1",
+    "pytest-django>=4.14.0",
+    "ruff>=0.17.2",
 ]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["matchmaking/static/js/libs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "DJ", "SIM"]
+# Line length is handled by the formatter
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "openladder.settings"
+python_files = ["tests.py", "test_*.py"]
