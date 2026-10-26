@@ -37,6 +37,15 @@ select = ["E", "F", "W", "I", "UP", "B", "DJ", "SIM"]
 # Line length is handled by the formatter
 ignore = ["E501"]
 
+# Existing violations, to be fixed as these files are rewritten. Don't add new entries.
+[tool.ruff.lint.per-file-ignores]
+"matchmaking/admin.py" = ["F403", "F405"]
+"matchmaking/api_views.py" = ["B904", "F403", "F405", "SIM105"]
+"matchmaking/models.py" = ["DJ001", "DJ012"]
+"matchmaking/tests.py" = ["E402"]
+"matchmaking/utility.py" = ["F403", "F405", "SIM110"]
+"matchmaking/views.py" = ["DJ003", "F403", "F405"]
+
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "openladder.settings"
 python_files = ["tests.py", "test_*.py"]

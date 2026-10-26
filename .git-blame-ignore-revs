@@ -1,0 +1,6 @@
+# Mechanical formatting commits, skipped by `git blame` so authorship stays with the
+# people who wrote each line. GitHub uses this file automatically; locally run:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Format code with ruff
+9ab144d71b0322191d864663e33a30cb40b87801
