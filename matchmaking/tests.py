@@ -9,8 +9,8 @@ from matchmaking.models import Game, Queue
 
 class ApiViewsTests(TestCase):
     def setUp(self):
-        self.user = User.objects.create_user(username="testuser", password="Porthcawl1")
-        self.client.login(username="testuser", password="Porthcawl1")
+        self.user = User.objects.create_user(username="testuser", password="Test-password-1")
+        self.client.login(username="testuser", password="Test-password-1")
         self.game = Game.objects.create(game_name="testgame")
         self.queue = Queue.objects.create(
             queue_name="testqueue", game=self.game, match_format="1,1"
