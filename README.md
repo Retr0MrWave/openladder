@@ -68,6 +68,11 @@ and matches, or to give other users staff access.
 A queue's **match format** is a comma-separated list of team sizes, for
 example `1,1` for 1v1 or `2,2` for 2v2.
 
+### API
+
+The JSON API lives under `/api/v1/`. In debug mode, its interactive docs are
+at <http://127.0.0.1:8000/api/v1/docs>.
+
 ## Development
 
 ```sh

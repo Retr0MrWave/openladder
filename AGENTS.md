@@ -15,7 +15,9 @@ games and sports.
     scores, ratings
   - `matchmaker.py`: matchmaking loop and rating updates
   - `views.py` + `templates/`: server-rendered pages
-  - `api_views.py` / `api_urls.py`: JSON endpoints used by the page scripts
+  - `api/`: the new Django Ninja API under `/api/v1/` (one router per area,
+    shared error format in `api/errors.py`)
+  - `api_views.py` / `api_urls.py`: old JSON endpoints used by the page scripts
   - `static/js/matchmaking/`: jQuery frontend code (`static/*/libs/` is
     vendored, so never edit it)
   - `management/commands/`: `runserver_custom` (dev server + matchmaker),
