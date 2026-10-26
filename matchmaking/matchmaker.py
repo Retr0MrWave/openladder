@@ -1,6 +1,6 @@
 import trueskill
 from matchmaking.models import Queue, Ticket, Rating, Match, Score
-from datetime import *
+from datetime import datetime, timedelta, timezone
 import threading
 import time
 import schedule
