@@ -1,0 +1,67 @@
+# Agent instructions
+
+Guidance for AI coding agents working in this repository. Humans should read
+[README.md](README.md) and [CONTRIBUTING.md](CONTRIBUTING.md); everything in
+CONTRIBUTING.md applies to agents too.
+
+## Project
+
+OpenLadder is a Django app for matchmaking and TrueSkill ratings in real-world
+games and sports.
+
+- `openladder/`: Django project (settings, root URLs, WSGI/ASGI)
+- `matchmaking/`: the main app
+  - `models.py`: games, queues, tickets (players queueing), matches,
+    scores, ratings
+  - `matchmaker.py`: matchmaking loop and rating updates
+  - `views.py` + `templates/`: server-rendered pages
+  - `api_views.py` / `api_urls.py`: JSON endpoints used by the page scripts
+  - `static/js/matchmaking/`: jQuery frontend code (`static/*/libs/` is
+    vendored, so never edit it)
+  - `management/commands/`: `runserver_custom` (dev server + matchmaker),
+    `seed_demo`
+
+The frontend is being migrated to a SvelteKit SPA styled with Tailwind, backed
+by a Django Ninja JSON API. Check the GitHub issues before starting on
+anything in that area.
+
+## Commands
+
+Always run Python through uv:
+
+```sh
+cp .env.example .env                          # once, for local settings
+uv run manage.py migrate
+uv run manage.py seed_demo
+uv run manage.py runserver_custom             # dev server + matchmaker
+uv run pytest                                 # tests
+uv run ruff check . && uv run ruff format .   # lint + format
+uv run manage.py makemigrations --check --dry-run
+uv add <pkg>  /  uv add --dev <pkg>           # dependencies (never pip)
+```
+
+`trueskill` emits a harmless `SyntaxWarning` on Python 3.14. Set
+`PYTHONWARNINGS=ignore::SyntaxWarning` to silence it.
+
+## Rules
+
+- Keep changes focused; match the surrounding code's style.
+- Don't add entries to `[tool.ruff.lint.per-file-ignores]`; fix the code
+  instead.
+- Commit migrations together with model changes.
+- Never commit secrets, `.env`, `db.sqlite3` or other databases.
+- Don't rewrite published history or force-push to `main`.
+- Keep scratch plans and notes out of the repository. Use an untracked
+  directory listed in `.git/info/exclude`, not `.gitignore`.
+
+## Attribution (mandatory)
+
+Follow [AI-assisted contributions](CONTRIBUTING.md#ai-assisted-contributions):
+
+- **Commits:** end every commit message you write with a `Co-authored-by:`
+  trailer naming your model, for example
+  `Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>`.
+- **Pull requests and issues:** add the `ai-generated` label and end the
+  description with a line naming the tool, for example
+  `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
+- **Never** include links to chat logs or session transcripts.
