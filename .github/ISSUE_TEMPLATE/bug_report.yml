@@ -1,0 +1,32 @@
+name: Bug report
+description: Something isn't working as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to ...
+        2. Click ...
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Browser, operating system, and the commit or version you're running.
+  - type: checkboxes
+    id: ai
+    attributes:
+      label: AI assistance
+      description: See [AI-assisted contributions](https://github.com/Retr0MrWave/openladder/blob/main/CONTRIBUTING.md#ai-assisted-contributions).
+      options:
+        - label: An AI tool wrote or substantially shaped this issue. I've ended it with a "Generated with <tool>" line, and a maintainer will add the `ai-generated` label.

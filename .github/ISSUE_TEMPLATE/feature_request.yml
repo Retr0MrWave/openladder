@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest an idea or improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What would you like to happen? Mention any alternatives you've considered.
+  - type: checkboxes
+    id: ai
+    attributes:
+      label: AI assistance
+      description: See [AI-assisted contributions](https://github.com/Retr0MrWave/openladder/blob/main/CONTRIBUTING.md#ai-assisted-contributions).
+      options:
+        - label: An AI tool wrote or substantially shaped this issue. I've ended it with a "Generated with <tool>" line, and a maintainer will add the `ai-generated` label.
