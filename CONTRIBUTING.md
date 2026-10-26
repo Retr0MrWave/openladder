@@ -1,0 +1,82 @@
+# Contributing to OpenLadder
+
+Thanks for helping out! This guide covers how to get set up, how changes get
+in, and how to credit AI-assisted work.
+
+## Getting set up
+
+Follow [Getting started](README.md#getting-started) in the README, then install
+the git hooks:
+
+```sh
+uv run pre-commit install
+```
+
+The hooks run ruff and a few file checks on every commit. CI runs the same
+checks plus the test suite on every pull request.
+
+## Making a change
+
+1. **Find or open an issue.** Work is tracked in GitHub issues and on the
+   project board. For anything bigger than a small fix, comment on the issue
+   first so we can agree on an approach.
+2. **Branch from `main`** and keep the branch focused on one change.
+3. **Write tests** for new behaviour and bug fixes where practical.
+4. **Write clear commits.** Use a short imperative subject line ("Add queue
+   timeout setting", not "added stuff"), and explain *why* in the body when it
+   isn't obvious.
+5. **Open a pull request** that links the issue (`Closes #123`) and fill in
+   the template.
+
+### Code style
+
+- Python is formatted and linted with [ruff](https://docs.astral.sh/ruff/).
+  Don't add new entries to the `per-file-ignores` list in `pyproject.toml`.
+  That list only records old code that hasn't been cleaned up yet.
+- Commit model changes together with their migrations
+  (`uv run manage.py makemigrations`).
+- Never commit secrets, `.env` files or databases.
+
+If you make a purely mechanical change across many files (such as
+reformatting), put it in its own commit and add that commit's hash to
+[`.git-blame-ignore-revs`](.git-blame-ignore-revs), so `git blame` keeps
+crediting the people who wrote each line.
+
+## AI-assisted contributions
+
+AI tools are welcome, but their output must always be clearly credited. These
+rules apply whichever tool you use, whether it's a chat assistant, an editor
+autocomplete or an autonomous coding agent.
+
+**Commits.** If an AI tool wrote or substantially shaped any part of a
+commit, add a `Co-authored-by:` trailer for it at the end of the commit
+message. Name the tool or model and use the email address its vendor provides
+for this; many tools add the trailer for you. For example:
+
+```text
+Add queue timeout setting
+
+Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+```
+
+**Pull requests and issues.** If an AI tool wrote or substantially shaped a
+pull request or issue (its code or its text):
+
+- add the `ai-generated` label, and
+- end the description with a line naming the tool, for example
+  `🤖 Generated with [Claude Code](https://claude.com/claude-code)` or
+  `Generated with <tool name>`.
+
+**No transcript links.** Don't link to AI chat logs, session transcripts or
+shared conversations anywhere in the repository, commits, issues or pull
+requests. If some of the reasoning matters, summarise it in your own words.
+
+**You are responsible for what you submit.** Review and test AI-generated
+changes as carefully as your own, make sure you can explain them, and only
+submit code you have the right to contribute under this project's license.
+
+## Licensing
+
+OpenLadder is licensed under the
+[GNU Affero General Public License v3.0 or later](LICENSE). By contributing,
+you agree that your contributions will be licensed under the same terms.
