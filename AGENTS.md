@@ -45,6 +45,9 @@ uv add <pkg>  /  uv add --dev <pkg>           # dependencies (never pip)
 
 ## Rules
 
+- Work on one branch and pull request per issue; never push to `main`
+  directly. PRs are squash-merged, so make the PR title a commit-style
+  subject.
 - Keep changes focused; match the surrounding code's style.
 - Don't add entries to `[tool.ruff.lint.per-file-ignores]`; fix the code
   instead.

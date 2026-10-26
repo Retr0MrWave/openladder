@@ -26,7 +26,10 @@ checks plus the test suite on every pull request.
    timeout setting", not "added stuff"), and explain *why* in the body when it
    isn't obvious.
 5. **Open a pull request** that links the issue (`Closes #123`) and fill in
-   the template.
+   the template. Pull requests are squash-merged, so the PR title becomes the
+   commit subject on `main`; write it the same way as a commit subject. The
+   squashed commit's message is built from your commit messages, which keeps
+   any `Co-authored-by` trailers.
 
 ### Code style
 
