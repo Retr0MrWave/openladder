@@ -4,20 +4,19 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('matchmaking', '0007_alter_match_options_score_rating_after_and_more'),
+        ("matchmaking", "0007_alter_match_options_score_rating_after_and_more"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='match',
-            name='has_concluded',
+            model_name="match",
+            name="has_concluded",
             field=models.BooleanField(default=False),
         ),
         migrations.AddField(
-            model_name='score',
-            name='score_confirmed',
+            model_name="score",
+            name="score_confirmed",
             field=models.BooleanField(default=False),
         ),
     ]

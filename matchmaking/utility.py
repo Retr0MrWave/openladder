@@ -1,13 +1,13 @@
 import enum
-import json
-import time
 import math
+import time
+from datetime import UTC, datetime
 
+from django.conf import settings
 from django.core import serializers
 from django.templatetags.static import static
+
 from matchmaking.models import *
-from django.conf import settings
-from datetime import datetime, timezone
 
 
 def not_in(key_list, dictionary):
@@ -18,30 +18,32 @@ def not_in(key_list, dictionary):
 
 
 class QueueingStatus(enum.Enum):
-    NOT_SEARCHING = 'not_searching'
-    SEARCHING = 'searching'
-    MATCH_FOUND = 'match_found'
-    CANCELED = 'canceled'
+    NOT_SEARCHING = "not_searching"
+    SEARCHING = "searching"
+    MATCH_FOUND = "match_found"
+    CANCELED = "canceled"
+
 
 # Function returns the path to the icon for a certain game or queue
 def get_icon(game_id, queue_id: int = -1) -> tuple:
     lookup = {
         1: {
-            -1: static('img/Utility/white/ping_pong_white.png'),  # icon of the game itself
-
-            1: static('img/Utility/white/person_white.svg'),
-            2: static('img/Utility/white/group_white.svg')
+            -1: static("img/Utility/white/ping_pong_white.png"),  # icon of the game itself
+            1: static("img/Utility/white/person_white.svg"),
+            2: static("img/Utility/white/group_white.svg"),
         }
     }
     if game_id not in lookup:
-        return False, ''
+        return False, ""
     if queue_id not in lookup[game_id]:
-        return False, ''
+        return False, ""
     return True, lookup[game_id][queue_id]
 
 
 class ListItem:
-    def __init__(self, url, _id, name, description: str = None, has_icon: bool = False, icon_url: str = None):
+    def __init__(
+        self, url, _id, name, description: str = None, has_icon: bool = False, icon_url: str = None
+    ):
         self.url = url
         self.id = _id
         self.name = name
@@ -61,25 +63,33 @@ def get_queueing_data(request, dump_data=False) -> dict:
             `'Timestamp' field was deprecated and hence removed`
     :return: dict object
     """
-    data = {'is_queueing': Ticket.objects.filter(user=request.user).exists(), 'ticket': None,
-            'queueing_time': None, 'queue_full_name': None, 'status': None}
+    data = {
+        "is_queueing": Ticket.objects.filter(user=request.user).exists(),
+        "ticket": None,
+        "queueing_time": None,
+        "queue_full_name": None,
+        "status": None,
+    }
 
-    if data['is_queueing']:
+    if data["is_queueing"]:
         ticket = Ticket.objects.get(user=request.user)
         timestamp = ticket.timestamp
 
-        data['status'] = get_and_update_ticket_status(request, True, ticket, update_ticket=False).value
-        data['ticket'] = ticket if not dump_data else serializers.serialize('json', [ticket])
-        data['queueing_time'] = round(time.time() - timestamp.timestamp())
-        data['queue_full_name'] = f'{ticket.queue.game.game_name} {ticket.queue.queue_name}'
+        data["status"] = get_and_update_ticket_status(
+            request, True, ticket, update_ticket=False
+        ).value
+        data["ticket"] = ticket if not dump_data else serializers.serialize("json", [ticket])
+        data["queueing_time"] = round(time.time() - timestamp.timestamp())
+        data["queue_full_name"] = f"{ticket.queue.game.game_name} {ticket.queue.queue_name}"
     else:
-        data['status'] = get_and_update_ticket_status(request, False, update_ticket=False).value
+        data["status"] = get_and_update_ticket_status(request, False, update_ticket=False).value
 
     return data
 
 
-def get_and_update_ticket_status(request, is_queueing: bool = None, ticket: Ticket = None,
-                                 update_ticket: bool = True) -> QueueingStatus:
+def get_and_update_ticket_status(
+    request, is_queueing: bool = None, ticket: Ticket = None, update_ticket: bool = True
+) -> QueueingStatus:
     """
     Utility method for getting ticket status.
     :param request: ``HttpRequest`` object.
@@ -99,7 +109,7 @@ def get_and_update_ticket_status(request, is_queueing: bool = None, ticket: Tick
             ticket = Ticket.objects.get(user=request.user)
 
         if update_ticket:
-            ticket.upd_timestamp = datetime.now(timezone.utc)
+            ticket.upd_timestamp = datetime.now(UTC)
             ticket.save()
 
         return QueueingStatus.SEARCHING
@@ -113,7 +123,9 @@ def get_and_update_ticket_status(request, is_queueing: bool = None, ticket: Tick
 class Team:
     users: list[settings.AUTH_USER_MODEL]
 
-    def __init__(self, users: list[settings.AUTH_USER_MODEL], match_id: int, num: int, name: str, score: int):
+    def __init__(
+        self, users: list[settings.AUTH_USER_MODEL], match_id: int, num: int, name: str, score: int
+    ):
         self.users = users
         self.match_id = match_id
         self.num = num
@@ -123,26 +135,23 @@ class Team:
     def serialize_users(self):
         data = []
         for user in self.users:
-            content = {
-                'user_id': user.id,
-                'username': user.username,
-                'first_name': user.first_name
-            }
+            content = {"user_id": user.id, "username": user.username, "first_name": user.first_name}
             data.append(content)
         return data
 
     def get(self):
         return {
-            'users': self.serialize_users(),
-            'match_id': self.match_id,
-            'num': self.num,
-            'name': self.name,
-            'score': self.score
+            "users": self.serialize_users(),
+            "match_id": self.match_id,
+            "num": self.num,
+            "name": self.name,
+            "score": self.score,
         }
+
 
 # Function organises players from a match into a list of dictionaries, each containing players of one team
 def get_match_teams(match_id) -> list[dict]:
-    scores = Score.objects.filter(match__match_id=match_id).select_related('match')
+    scores = Score.objects.filter(match__match_id=match_id).select_related("match")
     return list([team.get() for team in make_teams(scores)])
 
 
@@ -150,14 +159,19 @@ def make_teams(scores: list[Score]) -> list[Team]:
     teams = []
     for score in scores:
         if score.team >= len(teams):
-            teams.append(Team(users=[],
-                              match_id=score.match.match_id,
-                              num=score.team,
-                              name=score.team_name,
-                              score=score.score))  # TODO: Make better team names
+            teams.append(
+                Team(
+                    users=[],
+                    match_id=score.match.match_id,
+                    num=score.team,
+                    name=score.team_name,
+                    score=score.score,
+                )
+            )  # TODO: Make better team names
         teams[score.team].users.append(score.user)
 
     return teams
+
 
 # Returns true if all scores for a match have been filled in, and false otherwise
 def all_scores_not_none(match: Match) -> bool:
@@ -167,6 +181,7 @@ def all_scores_not_none(match: Match) -> bool:
             return False
     return True
 
+
 # Returns true if all scores for a match have confirmed, and false otherwise
 def all_scores_confirmed(match: Match) -> bool:
     scores = Score.objects.filter(match=match)
@@ -175,13 +190,18 @@ def all_scores_confirmed(match: Match) -> bool:
             return False
     return True
 
+
 # Returns rating history of a player in the format for chartjs
 def rating_history(user, game: Game):
-    scores = Score.objects.filter(user=user, match__queue__game=game).order_by('-match__timestamp')[:10]
+    scores = Score.objects.filter(user=user, match__queue__game=game).order_by("-match__timestamp")[
+        :10
+    ]
     res = []
     for score in scores:
-        res.append({
-            'x': score.match.timestamp.strftime('%Y-%m-%d %H:%M:%S'),
-            'y': math.floor(score.rating_after * 100) if score.rating_after is not None else 0
-        })
+        res.append(
+            {
+                "x": score.match.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+                "y": math.floor(score.rating_after * 100) if score.rating_after is not None else 0,
+            }
+        )
     return res[::-1]

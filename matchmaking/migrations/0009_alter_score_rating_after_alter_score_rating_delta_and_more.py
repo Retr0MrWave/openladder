@@ -4,40 +4,39 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('matchmaking', '0008_match_has_concluded_score_score_confirmed'),
+        ("matchmaking", "0008_match_has_concluded_score_score_confirmed"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='score',
-            name='rating_after',
+            model_name="score",
+            name="rating_after",
             field=models.FloatField(blank=True, null=True),
         ),
         migrations.AlterField(
-            model_name='score',
-            name='rating_delta',
+            model_name="score",
+            name="rating_delta",
             field=models.FloatField(blank=True, null=True),
         ),
         migrations.AlterField(
-            model_name='score',
-            name='score',
+            model_name="score",
+            name="score",
             field=models.IntegerField(blank=True, null=True),
         ),
         migrations.AlterField(
-            model_name='score',
-            name='stat1',
+            model_name="score",
+            name="stat1",
             field=models.FloatField(blank=True, null=True),
         ),
         migrations.AlterField(
-            model_name='score',
-            name='stat2',
+            model_name="score",
+            name="stat2",
             field=models.FloatField(blank=True, null=True),
         ),
         migrations.AlterField(
-            model_name='score',
-            name='stat3',
+            model_name="score",
+            name="stat3",
             field=models.FloatField(blank=True, null=True),
         ),
     ]

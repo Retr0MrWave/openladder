@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('matchmaking', '0002_alter_game_field1_name_alter_game_field2_name_and_more'),
+        ("matchmaking", "0002_alter_game_field1_name_alter_game_field2_name_and_more"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='score',
-            name='score',
+            model_name="score",
+            name="score",
             field=models.IntegerField(null=True),
         ),
     ]

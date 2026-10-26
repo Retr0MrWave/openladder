@@ -1,8 +1,10 @@
-from django.db import models
-from django.conf import settings
 from datetime import datetime
 
+from django.conf import settings
+from django.db import models
+
 # This file is a data dictionary that django uses to create the SQL database
+
 
 class Game(models.Model):
     game_id = models.AutoField(primary_key=True)
@@ -23,7 +25,7 @@ class Rating(models.Model):
     sigma = models.FloatField()
 
     def __str__(self):
-        return f'{self.user} {self.game}'
+        return f"{self.user} {self.game}"
 
 
 class Queue(models.Model):
@@ -33,7 +35,7 @@ class Queue(models.Model):
     match_format = models.CharField(max_length=15)
 
     def __str__(self):
-        return f'{self.game.game_name} {self.queue_name}'
+        return f"{self.game.game_name} {self.queue_name}"
 
 
 class Match(models.Model):
@@ -43,10 +45,10 @@ class Match(models.Model):
     has_concluded = models.BooleanField(default=False)
 
     def __str__(self):
-        return f'Match #{self.match_id}: {self.queue}'
+        return f"Match #{self.match_id}: {self.queue}"
 
     class Meta:
-        verbose_name_plural = 'matches'
+        verbose_name_plural = "matches"
 
 
 class Score(models.Model):
@@ -64,11 +66,13 @@ class Score(models.Model):
     stat3 = models.FloatField(blank=True, null=True)
 
     def __str__(self):
-        return f'#{self.match.match_id}: {self.user}'
+        return f"#{self.match.match_id}: {self.user}"
 
 
 class Ticket(models.Model):
-    user = models.OneToOneField(settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.CASCADE)
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.CASCADE
+    )
     queue = models.ForeignKey(Queue, on_delete=models.CASCADE)
     timestamp = models.DateTimeField(default=datetime.now)
     upd_timestamp = models.DateTimeField(default=datetime.now)

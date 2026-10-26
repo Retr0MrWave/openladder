@@ -4,40 +4,39 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('matchmaking', '0001_initial'),
+        ("matchmaking", "0001_initial"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='game',
-            name='field1_name',
+            model_name="game",
+            name="field1_name",
             field=models.CharField(blank=True, max_length=15),
         ),
         migrations.AlterField(
-            model_name='game',
-            name='field2_name',
+            model_name="game",
+            name="field2_name",
             field=models.CharField(blank=True, max_length=15),
         ),
         migrations.AlterField(
-            model_name='game',
-            name='field3_name',
+            model_name="game",
+            name="field3_name",
             field=models.CharField(blank=True, max_length=15),
         ),
         migrations.AlterField(
-            model_name='score',
-            name='stat1',
+            model_name="score",
+            name="stat1",
             field=models.FloatField(null=True),
         ),
         migrations.AlterField(
-            model_name='score',
-            name='stat2',
+            model_name="score",
+            name="stat2",
             field=models.FloatField(null=True),
         ),
         migrations.AlterField(
-            model_name='score',
-            name='stat3',
+            model_name="score",
+            name="stat3",
             field=models.FloatField(null=True),
         ),
     ]

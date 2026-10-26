@@ -4,24 +4,23 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('matchmaking', '0006_alter_score_team_name'),
+        ("matchmaking", "0006_alter_score_team_name"),
     ]
 
     operations = [
         migrations.AlterModelOptions(
-            name='match',
-            options={'verbose_name_plural': 'matches'},
+            name="match",
+            options={"verbose_name_plural": "matches"},
         ),
         migrations.AddField(
-            model_name='score',
-            name='rating_after',
+            model_name="score",
+            name="rating_after",
             field=models.FloatField(null=True),
         ),
         migrations.AddField(
-            model_name='score',
-            name='rating_delta',
+            model_name="score",
+            name="rating_delta",
             field=models.FloatField(null=True),
         ),
     ]

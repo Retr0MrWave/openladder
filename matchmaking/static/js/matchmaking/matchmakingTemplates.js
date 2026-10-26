@@ -63,7 +63,7 @@ const matchHistoryTemplate = (match_id, match_title) => `
 `
 
 const ratingGainCardTemplate = (rating_after, rating_delta) => `
-${rating_after} 
+${rating_after}
 <span class="rating-gain">${rating_delta}</span>
 `
 

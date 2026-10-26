@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('matchmaking', '0004_ticket_upd_timestamp_alter_ticket_timestamp'),
+        ("matchmaking", "0004_ticket_upd_timestamp_alter_ticket_timestamp"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='score',
-            name='team_name',
+            model_name="score",
+            name="team_name",
             field=models.CharField(blank=True, max_length=100),
         ),
     ]
