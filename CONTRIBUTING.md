@@ -70,6 +70,15 @@ pull request or issue (its code or its text):
   `🤖 Generated with [Claude Code](https://claude.com/claude-code)` or
   `Generated with <tool name>`.
 
+**Automated checks.** The *AI attribution* check fails a pull request that
+lacks the `ai-generated` label while a commit's `Co-authored-by` trailer (or
+author) is a known AI tool, or while the description ticks "AI tools were
+used". It also fails if the label is applied but the description ticks "No AI
+tools". Issues whose form ticks the AI assistance box get the label
+automatically. The known tools are listed in
+[`.github/scripts/check_ai_attribution.py`](.github/scripts/check_ai_attribution.py);
+if yours is missing, add its trailer's email address there.
+
 **No transcript links.** Don't link to AI chat logs, session transcripts or
 shared conversations anywhere in the repository, commits, issues or pull
 requests. If some of the reasoning matters, summarise it in your own words.

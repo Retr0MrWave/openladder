@@ -81,6 +81,7 @@ def test_coauthors_ignores_other_lines(message):
     [
         (CLAUDE, "Claude"),
         ("Claude <NoReply@Anthropic.com>", "Claude"),
+        ("claude[bot] <209825114+claude[bot]@users.noreply.github.com>", "Claude"),
         ("Copilot <175728472+Copilot@users.noreply.github.com>", "GitHub Copilot"),
         (
             "copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>",
@@ -94,6 +95,9 @@ def test_coauthors_ignores_other_lines(message):
             "devin-ai-integration[bot] <158243242+devin-ai-integration[bot]@users.noreply.github.com>",
             "Devin",
         ),
+        ("openhands <openhands@all-hands.dev>", "OpenHands"),
+        ("Amp <amp@ampcode.com>", "Amp"),
+        ("Warp <agent@warp.dev>", "Warp"),
     ],
 )
 def test_ai_tool_recognises_known_tools(identity, tool):
@@ -222,17 +226,28 @@ def test_ticking_ai_used_needs_the_label():
 
 
 def test_ticking_no_ai_contradicts_the_label():
-    assert_fails(["ai-generated"], pr_body(no_ai="x"), [commit()], "No AI tools", "ai-generated")
+    assert_fails(
+        ["ai-generated"], pr_body(no_ai="x"), [commit()], "No AI tools", "remove the label"
+    )
 
 
 def test_ticking_both_boxes_fails():
     assert_fails(["ai-generated"], pr_body(no_ai="x", ai_used="x"), [commit()], "both")
 
 
-def test_ai_commits_without_label_and_no_ai_ticked_fail():
+def test_ai_commits_contradict_ticking_no_ai():
+    # Report both fixes at once rather than one after the other
     errors, _ = check.check_pull_request([], pr_body(no_ai="x"), [ai_commit()])
-    assert len(errors) == 1
+    assert len(errors) == 2
     assert "Claude" in errors[0]
+    assert "No AI tools" in errors[1] and "AI tools were used" in errors[1]
+
+
+def test_ai_commits_with_the_label_and_no_ai_ticked_fail_once():
+    errors, _ = check.check_pull_request(["ai-generated"], pr_body(no_ai="x"), [ai_commit()])
+    assert len(errors) == 1
+    assert "No AI tools" in errors[0]
+    assert "remove the label" not in errors[0]
 
 
 def test_label_without_ai_commits_is_fine():
@@ -296,7 +311,9 @@ def test_pull_request_template_has_both_boxes():
 
 
 def test_issue_forms_have_the_ai_box():
-    forms = [path for path in (GITHUB_DIR / "ISSUE_TEMPLATE").glob("*.yml") if path.stem != "config"]
+    forms = [
+        path for path in (GITHUB_DIR / "ISSUE_TEMPLATE").glob("*.yml") if path.stem != "config"
+    ]
     assert forms
     for form in forms:
         assert f"- label: {check.ISSUE_AI_BOX}" in form.read_text(), form.name

@@ -32,12 +32,16 @@ LABEL = "ai-generated"
 # account rather than a plain name). Add new tools here.
 KNOWN_AI_IDENTITIES = {
     "noreply@anthropic.com": "Claude",
+    "claude[bot]": "Claude",
     "+copilot@users.noreply.github.com": "GitHub Copilot",
     "cursoragent@cursor.com": "Cursor",
     "@aider.chat": "Aider",
     "(aider)": "Aider",  # aider can append this to the author's name instead
     "devin-ai-integration[bot]": "Devin",
     "google-labs-jules[bot]": "Jules",
+    "openhands@all-hands.dev": "OpenHands",
+    "@ampcode.com": "Amp",
+    "agent@warp.dev": "Warp",
 }
 
 # How the AI assistance checkboxes in .github/pull_request_template.md and the
@@ -127,10 +131,15 @@ def check_pull_request(labels, body, commits):
         errors.append(
             f'The description ticks "{PR_AI_BOX}", so the pull request needs the `{LABEL}` label.'
         )
+    elif no_ai and credits:
+        errors.append(
+            f'The description ticks "{PR_NO_AI_BOX}", but commits credit an AI tool. '
+            f'Tick "{PR_AI_BOX}" instead.'
+        )
     elif no_ai and labelled:
         errors.append(
             f'The pull request has the `{LABEL}` label, but the description ticks "{PR_NO_AI_BOX}". '
-            "Tick the other box, or remove the label if no AI tools were used."
+            f'Tick "{PR_AI_BOX}" instead, or remove the label if no AI tools were used.'
         )
     elif not no_ai and not ai_used and (no_ai, ai_used) != (None, None):
         warnings.append("The description doesn't tick an AI assistance box. Tick one.")

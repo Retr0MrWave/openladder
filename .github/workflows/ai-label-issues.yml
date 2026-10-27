@@ -1,0 +1,32 @@
+# Adds the ai-generated label to issues whose form ticks the AI assistance box.
+# It never removes the label, since a maintainer may have added it on purpose.
+name: Label AI-assisted issues
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  label:
+    if: ${{ !contains(github.event.issue.labels.*.name, 'ai-generated') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Read the issue form
+        id: form
+        run: |
+          ai=$(python3 .github/scripts/check_ai_attribution.py issue "$GITHUB_EVENT_PATH")
+          echo "ai=$ai" >> "$GITHUB_OUTPUT"
+      - name: Add the label
+        if: steps.form.outputs.ai == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels" -f "labels[]=ai-generated"
