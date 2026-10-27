@@ -46,6 +46,17 @@ def display_rating(mu: float, sigma: float) -> int:
     return round(DISPLAY_BASE + DISPLAY_SCALE * ordinal(mu, sigma))
 
 
+def display_rating_after(*, rating_after: float | None, sigma_after: float | None) -> int | None:
+    """
+    A player's displayed rating after a match, from the values stored on their
+    `Score`. Like `display_delta()`, it is None until the match has concluded,
+    and for matches that were rated before sigmas were stored.
+    """
+    if rating_after is None or sigma_after is None:
+        return None
+    return display_rating(rating_after, sigma_after)
+
+
 def display_delta(
     *,
     rating_after: float | None,

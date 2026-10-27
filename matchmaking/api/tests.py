@@ -292,9 +292,10 @@ class OpenApiSchemaTests(TestCase):
         def unprotected_get(request):
             pass
 
-        schema = unprotected_api.get_openapi_schema()
-        self.assertEqual(unprotected_unsafe_operations(schema), ["DELETE /api/unprotected"])
-        self.assertEqual(schema["paths"]["/api/public"]["post"]["security"], [{"CsrfAuth": []}])
+        # Not mounted in any URLconf, so give the path prefix
+        schema = unprotected_api.get_openapi_schema(path_prefix="")
+        self.assertEqual(unprotected_unsafe_operations(schema), ["DELETE /unprotected"])
+        self.assertEqual(schema["paths"]["/public"]["post"]["security"], [{"CsrfAuth": []}])
         self.assertEqual(
             schema["components"]["securitySchemes"]["CsrfAuth"],
             {"type": "apiKey", "in": "header", "name": "X-CSRFToken"},
