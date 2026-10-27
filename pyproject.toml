@@ -50,3 +50,5 @@ ignore = ["E501"]
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "openladder.settings"
 python_files = ["tests.py", "test_*.py"]
+# pytest skips dot-directories, so list the CI scripts' tests explicitly
+testpaths = ["*/", ".github/scripts"]
