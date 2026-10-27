@@ -6,9 +6,10 @@ request and issue it helped write. The AI attribution workflows run this:
 
   check_ai_attribution.py pr PULL.json COMMITS.json
       Exit 1 if the commits or the description credit an AI tool but the pull
-      request lacks the label, or if it has the label but the description says
-      no AI tools were used. The files are GitHub REST API responses for the
-      pull request and its commits (`gh api --paginate --slurp` is fine).
+      request lacks the label, or if the description says no AI tools were
+      used but the label or the commits say otherwise. The files are GitHub
+      REST API responses for the pull request and its commits
+      (`gh api --paginate --slurp` is fine).
 
   check_ai_attribution.py issue EVENT.json
       Print "true" if the issue form's AI assistance box is ticked in the
