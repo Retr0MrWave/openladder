@@ -79,25 +79,54 @@ def test_coauthors_ignores_other_lines(message):
 @pytest.mark.parametrize(
     ("identity", "tool"),
     [
+        # By email address
         (CLAUDE, "Claude"),
-        ("Claude <NoReply@Anthropic.com>", "Claude"),
+        ("Someone <NoReply@Anthropic.com>", "Claude"),
+        ("Claude <claude@anthropic.com>", "Claude"),
+        ("Someone <175728472+Copilot@users.noreply.github.com>", "GitHub Copilot"),
+        ("Someone <copilot@users.noreply.github.com>", "GitHub Copilot"),
+        ("Someone <cursoragent@cursor.com>", "Cursor"),
+        ("aider (gpt-4o) <noreply@aider.chat>", "Aider"),
+        ("aider (ollama_chat/qwen3-coder:30b) <aider@aider.chat>", "Aider"),
+        ("Someone <openhands@all-hands.dev>", "OpenHands"),
+        ("Amp <amp@ampcode.com>", "Amp"),
+        ("Warp <agent@warp.dev>", "Warp"),
+        # By name, whatever the email address
+        ("Claude Code <claude@example.com>", "Claude"),
+        ("Claude Sonnet 4.5 <claude@example.com>", "Claude"),
         ("claude[bot] <209825114+claude[bot]@users.noreply.github.com>", "Claude"),
-        ("Copilot <175728472+Copilot@users.noreply.github.com>", "GitHub Copilot"),
+        ("GitHub Copilot <copilot@github.com>", "GitHub Copilot"),
+        ("Copilot <noreply@github.com>", "GitHub Copilot"),
         (
             "copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>",
             "GitHub Copilot",
         ),
-        ("Cursor <cursoragent@cursor.com>", "Cursor"),
-        ("aider (gpt-4o) <noreply@aider.chat>", "Aider"),
-        ("aider (ollama_chat/qwen3-coder:30b) <aider@aider.chat>", "Aider"),
+        ("Cursor <noreply@cursor.com>", "Cursor"),
+        ("Cursor Agent <cursoragent@cursor.com>", "Cursor"),
+        ("ChatGPT <noreply@openai.com>", "ChatGPT"),
+        ("GPT-5 <noreply@openai.com>", "ChatGPT"),
+        ("Codex <codex@openai.com>", "Codex"),
+        ("Gemini <gemini@google.com>", "Gemini"),
+        (
+            "gemini-code-assist[bot] <176961590+gemini-code-assist[bot]@users.noreply.github.com>",
+            "Gemini",
+        ),
+        ("Windsurf <noreply@windsurf.com>", "Windsurf"),
         ("Ada Lovelace (aider) <ada@example.com>", "Aider"),
+        ("Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>", "Devin"),
         (
             "devin-ai-integration[bot] <158243242+devin-ai-integration[bot]@users.noreply.github.com>",
             "Devin",
         ),
-        ("openhands <openhands@all-hands.dev>", "OpenHands"),
-        ("Amp <amp@ampcode.com>", "Amp"),
-        ("Warp <agent@warp.dev>", "Warp"),
+        (
+            "google-labs-jules[bot] <161369871+google-labs-jules[bot]@users.noreply.github.com>",
+            "Jules",
+        ),
+        ("OpenHands <openhands@example.com>", "OpenHands"),
+        ("Amazon Q Developer <q@example.com>", "Amazon Q"),
+        # A bare name or address, without the usual "Name <email>"
+        ("Copilot", "GitHub Copilot"),
+        ("noreply@anthropic.com", "Claude"),
     ],
 )
 def test_ai_tool_recognises_known_tools(identity, tool):
@@ -108,8 +137,23 @@ def test_ai_tool_recognises_known_tools(identity, tool):
     "identity",
     [
         HUMAN,
+        # People who share a first name with a tool
         "Claude Monet <claude@example.com>",
-        "Copilot Fan <12345+copilotfan@users.noreply.github.com>",
+        "Claude <claude@example.com>",
+        "Devin Smith <devin@example.com>",
+        "Jules Verne <jules@example.com>",
+        # Names and addresses that only contain a tool's
+        "Ada <12345+copilotfan@users.noreply.github.com>",
+        "Ada Copilotfan <ada@example.com>",
+        "Ada <ada.cursor@example.com>",
+        "Ada <ada+copilot@example.com>",
+        "Ada <xnoreply@anthropic.com>",
+        "Ada Lovelace (aider fan) <ada@example.com>",
+        # People who work at an AI vendor
+        "Jane Doe <jane@ampcode.com>",
+        "Bob <bob@aider.chat>",
+        "Ann <ann@anthropic.com>",
+        # Bots that aren't AI tools
         "dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>",
     ],
 )
@@ -117,10 +161,12 @@ def test_ai_tool_ignores_people_and_other_bots(identity):
     assert check.ai_tool(identity) is None
 
 
-def test_known_ai_identities_are_lowercase_and_specific():
-    for pattern in check.KNOWN_AI_IDENTITIES:
-        assert pattern == pattern.lower()
-        assert len(pattern) >= 6, f"{pattern!r} is too short to identify a tool reliably"
+def test_known_ai_tools_are_lowercase():
+    for tool, entries in check.KNOWN_AI_TOOLS.items():
+        assert entries, tool
+        for entry in entries:
+            assert entry == entry.strip().lower(), f"{tool}: {entry!r}"
+            assert entry.count("@") <= 1, f"{tool}: {entry!r}"
 
 
 # Commits
@@ -168,18 +214,59 @@ def test_checkbox_is_none_when_missing(body):
     assert check.checkbox(body, check.PR_AI_BOX) is None
 
 
-def test_checkbox_ignores_comments_and_code_blocks():
-    body = (
-        "<!--\n- [x] AI tools were used\n-->\n"
-        "```markdown\n- [x] AI tools were used\n```\n"
-        "~~~\n- [x] AI tools were used\n~~~\n"
-        "- [ ] AI tools were used: for real\n"
-    )
+@pytest.mark.parametrize(
+    "hidden",
+    [
+        "<!--\n- [x] AI tools were used\n-->",
+        "<!-- - [x] AI tools were used -->",
+        "  <!-- Notes\n- [x] AI tools were used\nend --> - [x] AI tools were used",
+        "```markdown\n- [x] AI tools were used\n```",
+        "~~~\n- [x] AI tools were used\n~~~",
+        "```\n- [x] AI tools were used\n  ```  ",
+        # A closing fence can be longer, but not shorter, than the opening one
+        "````\n- [x] AI tools were used\n`````",
+        "````\n```\n- [x] AI tools were used\n````",
+        # and must use the same character
+        "~~~\n```\n- [x] AI tools were used\n~~~",
+        "```\n~~~\n- [x] AI tools were used\n```",
+        # A backtick in a tilde fence's info string is fine
+        "~~~ `odd` info\n- [x] AI tools were used\n~~~",
+        # Indented by 4 spaces or a tab, a list item is code
+        "Text.\n\n    - [x] AI tools were used",
+        "\t- [x] AI tools were used",
+    ],
+)
+def test_checkbox_ignores_comments_and_code(hidden):
+    body = f"{hidden}\n\n- [ ] AI tools were used: for real\n"
     assert check.checkbox(body, check.PR_AI_BOX) is False
 
 
-def test_checkbox_counts_text_inside_an_unclosed_code_block_as_code():
-    assert check.checkbox("```\n- [x] AI tools were used\n", check.PR_AI_BOX) is None
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Inline code isn't a fence, even at the start of a line
+        "```uv run pytest``` passes.",
+        "``` `code` ```",
+        # An inline comment that isn't closed is text
+        "Escape a literal `<!--` in templates.",
+        "Some <!-- text",
+        # Stray openers that are never closed hide nothing here
+        "```",
+        "~~~~",
+        "<!-- Unclosed",
+        # A fence's opener can't be indented by 4 spaces
+        "    ```",
+    ],
+)
+def test_checkbox_reads_boxes_after_markdown_that_hides_nothing(text):
+    body = f"## Testing\n\n{text}\n\n" + pr_body(ai_used="x")
+    assert check.checkbox(body, check.PR_AI_BOX) is True
+    assert check.checkbox(body, check.PR_NO_AI_BOX) is False
+
+
+def test_checkbox_reads_boxes_after_a_closed_block_inside_an_unclosed_one():
+    body = "```\n<!--\n- [x] AI tools were used\n-->\n- [ ] AI tools were used: for real\n"
+    assert check.checkbox(body, check.PR_AI_BOX) is False
 
 
 # Pull requests
@@ -276,6 +363,24 @@ def test_all_problems_are_reported_together():
     assert len(errors) == 2
 
 
+@pytest.mark.parametrize(
+    "testing",
+    [
+        "```uv run pytest``` passes.",
+        "Escape a literal `<!--` in templates.",
+        "````\nuv run pytest\n`````",
+    ],
+)
+def test_markdown_in_the_description_cannot_hide_a_ticked_box(testing):
+    body = f"## Testing\n\n{testing}\n\n" + PR_TEMPLATE_SECTION.format(no_ai=" ", ai_used="x")
+    assert_fails([], body, [commit()], "AI tools were used", "ai-generated")
+
+
+def test_ai_commits_by_tool_name_need_the_label():
+    trailer = "Co-authored-by: GitHub Copilot <copilot@github.com>"
+    assert_fails([], pr_body(), [ai_commit(trailer)], "GitHub Copilot", "ai-generated")
+
+
 # Issues
 
 
@@ -327,16 +432,29 @@ def write_json(path, data):
     return str(path)
 
 
-def run_pr(tmp_path, labels, body, commits, pages=False, total=None):
-    pull = {
-        "number": 7,
-        "body": body,
-        "labels": [{"name": name} for name in labels],
-        "commits": len(commits) if total is None else total,
-    }
+def comparison(commits, total=None, page_size=None):
+    """GET /repos/{owner}/{repo}/compare/{basehead} JSON, as pages if `page_size` is set."""
+    total = len(commits) if total is None else total
+    if page_size is None:
+        return {"status": "ahead", "total_commits": total, "commits": commits}
+    return [
+        {"status": "ahead", "total_commits": total, "commits": commits[start : start + page_size]}
+        for start in range(0, len(commits), page_size)
+    ]
+
+
+def run_pr(tmp_path, labels, body, commits, page_size=None, total=None):
+    pull = {"number": 7, "body": body, "labels": [{"name": name} for name in labels]}
     pull_path = write_json(tmp_path / "pull.json", pull)
-    commits_path = write_json(tmp_path / "commits.json", [commits] if pages else commits)
+    commits_path = write_json(tmp_path / "commits.json", comparison(commits, total, page_size))
     return check.main(["pr", pull_path, commits_path])
+
+
+def test_read_commits_joins_the_pages():
+    commits = [commit(sha=f"{index:07d}") for index in range(5)]
+    assert check.read_commits(comparison(commits, page_size=2)) == (commits, 5)
+    assert check.read_commits(comparison(commits)) == (commits, 5)
+    assert check.read_commits(comparison([])) == ([], 0)
 
 
 def test_main_passes_a_well_labelled_pull_request(tmp_path, capsys, monkeypatch):
@@ -347,16 +465,18 @@ def test_main_passes_a_well_labelled_pull_request(tmp_path, capsys, monkeypatch)
 
 def test_main_fails_with_annotations_in_github_actions(tmp_path, capsys, monkeypatch):
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
-    assert run_pr(tmp_path, [], pr_body(), [ai_commit()], pages=True) == 1
+    commits = [commit(), commit(), ai_commit()]
+    assert run_pr(tmp_path, [], pr_body(), commits, page_size=2) == 1
     out = capsys.readouterr().out
     assert out.startswith("::error title=AI attribution::")
     assert "%0A" in out  # multi-line messages are escaped onto one line
 
 
-def test_main_warns_when_github_truncates_the_commit_list(tmp_path, capsys, monkeypatch):
+def test_main_fails_when_commits_are_missing(tmp_path, capsys, monkeypatch):
+    # Commits that weren't read could credit an AI tool
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    assert run_pr(tmp_path, [], None, [commit()], total=300) == 0
-    assert "first 1 of 300" in capsys.readouterr().out
+    assert run_pr(tmp_path, [], None, [commit()], total=300) == 1
+    assert "Only 1 of the 300 commits" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(("mark", "output"), [("X", "true"), (" ", "false")])

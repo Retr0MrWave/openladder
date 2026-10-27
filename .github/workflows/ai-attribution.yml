@@ -1,7 +1,8 @@
 # Checks that AI-assisted pull requests carry the ai-generated label.
 # See CONTRIBUTING.md#ai-assisted-contributions; the logic and the list of known AI
 # tools live in .github/scripts/check_ai_attribution.py, whose tests run in CI's
-# pytest job.
+# test job. It catches mistakes, not evasion: on pull_request, this workflow and the
+# script both come from the pull request, and the trailers are self-reported.
 name: AI attribution
 
 on:
@@ -27,14 +28,17 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/scripts
       # Read the pull request from the API rather than the event payload, so that
-      # re-running an old check sees the current labels and description
+      # re-running an old check sees the current labels, description and commits
       - name: Fetch the pull request and its commits
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > "$RUNNER_TEMP/pull.json"
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR/commits?per_page=100" \
+          base=$(jq -r '.base.ref | @uri' "$RUNNER_TEMP/pull.json")
+          head=$(jq -r .head.sha "$RUNNER_TEMP/pull.json")
+          # pulls/{number}/commits lists at most 250 commits; a comparison pages through them all
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/compare/$base...$head?per_page=100" \
             > "$RUNNER_TEMP/commits.json"
       - name: Check AI attribution
         run: python3 .github/scripts/check_ai_attribution.py pr "$RUNNER_TEMP/pull.json" "$RUNNER_TEMP/commits.json"

@@ -73,11 +73,13 @@ pull request or issue (its code or its text):
 **Automated checks.** The *AI attribution* check fails a pull request that
 lacks the `ai-generated` label while a commit's `Co-authored-by` trailer (or
 author) is a known AI tool, or while the description ticks "AI tools were
-used". It also fails if the label is applied but the description ticks "No AI
-tools". Issues whose form ticks the AI assistance box get the label
-automatically. The known tools are listed in
+used". It also fails if the description ticks both boxes, or ticks "No AI
+tools" while the label is applied or a commit credits an AI tool. Issues whose
+form ticks the AI assistance box get the label automatically. The known tools
+are listed in
 [`.github/scripts/check_ai_attribution.py`](.github/scripts/check_ai_attribution.py);
-if yours is missing, add its trailer's email address there.
+if yours is missing, add its trailer's email address or name there and run
+`uv run pytest .github/scripts`.
 
 **No transcript links.** Don't link to AI chat logs, session transcripts or
 shared conversations anywhere in the repository, commits, issues or pull
