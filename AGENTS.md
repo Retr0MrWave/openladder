@@ -14,9 +14,16 @@ games and sports.
   - `models.py`: games, queues, tickets (players queueing), matches,
     scores, ratings
   - `matchmaker.py`: matchmaking loop and rating updates
+  - `ratings.py`: the only place that turns `mu`/`sigma` into displayed
+    ratings and deltas, rating order and the provisional rule
   - `views.py` + `templates/`: server-rendered pages
-  - `api/`: the new Django Ninja API under `/api/v1/` (one router per area,
-    shared error format in `api/errors.py`)
+  - `api/`: the new Django Ninja API under `/api/v1/`, one router per area.
+    Shared modules:
+    - `security.py`: `session_auth` (the default) and `csrf_auth` (login,
+      register, logout); `auth=None` only on GET endpoints
+    - `errors.py`: the error format, `ErrorCode` and `error_responses()`
+    - `schemas.py` / `common.py`: shared schemas and helpers
+    - `testing.py`: test helpers (users, queues, matches, CSRF clients)
   - `api_views.py` / `api_urls.py`: old JSON endpoints used by the page scripts
   - `static/js/matchmaking/`: jQuery frontend code (`static/*/libs/` is
     vendored, so never edit it)

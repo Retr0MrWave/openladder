@@ -229,6 +229,8 @@ def update_ratings(match: Match):
 
             score.rating_after = new_rating.mu
             score.rating_delta = new_rating.mu - rating.mu
+            score.sigma_before = rating.sigma
+            score.sigma_after = new_rating.sigma
             score.save()
 
             rating.mu = new_rating.mu

@@ -24,6 +24,11 @@ class Rating(models.Model):
     mu = models.FloatField()
     sigma = models.FloatField()
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "game"], name="unique_rating_per_user_game"),
+        ]
+
     def __str__(self):
         return f"{self.user} {self.game}"
 
@@ -43,6 +48,7 @@ class Match(models.Model):
     queue = models.ForeignKey(Queue, on_delete=models.CASCADE)
     timestamp = models.DateTimeField()
     has_concluded = models.BooleanField(default=False)
+    concluded_at = models.DateTimeField(blank=True, null=True)
 
     def __str__(self):
         return f"Match #{self.match_id}: {self.queue}"
@@ -60,10 +66,17 @@ class Score(models.Model):
     score = models.IntegerField(blank=True, null=True)
     rating_after = models.FloatField(blank=True, null=True)
     rating_delta = models.FloatField(blank=True, null=True)
+    sigma_before = models.FloatField(blank=True, null=True)
+    sigma_after = models.FloatField(blank=True, null=True)
     score_confirmed = models.BooleanField(default=False)
     stat1 = models.FloatField(blank=True, null=True)
     stat2 = models.FloatField(blank=True, null=True)
     stat3 = models.FloatField(blank=True, null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["match", "user"], name="unique_score_per_match_user"),
+        ]
 
     def __str__(self):
         return f"#{self.match.match_id}: {self.user}"
