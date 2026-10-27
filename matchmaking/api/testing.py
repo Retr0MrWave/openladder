@@ -17,7 +17,7 @@ from matchmaking.ratings import DEFAULT_MU, DEFAULT_SIGMA
 
 User = get_user_model()
 
-# A valid CSRF secret; csrf_client() sends it as both the cookie and the header
+# A valid CSRF secret; csrf_client() starts with it in the `csrftoken` cookie
 CSRF_TOKEN = "a" * 32
 
 
@@ -104,13 +104,29 @@ def make_match(
     return match
 
 
-def csrf_client(user: User | None = None) -> Client:
+class CsrfClient(Client):
     """
-    A client that enforces CSRF checks and sends a valid CSRF token, logged in
-    as `user` if given. To test a failed check, override the header, e.g.
+    A client that enforces CSRF checks and, like the SPA, sends the
+    `csrftoken` cookie's current value in an `X-CSRFToken` header, so requests
+    still pass after a login rotates the token.
+    """
+
+    def __init__(self, **defaults) -> None:
+        super().__init__(enforce_csrf_checks=True, **defaults)
+
+    def request(self, **request):
+        if "HTTP_X_CSRFTOKEN" not in request and "csrftoken" in self.cookies:
+            request["HTTP_X_CSRFTOKEN"] = self.cookies["csrftoken"].value
+        return super().request(**request)
+
+
+def csrf_client(user: User | None = None) -> CsrfClient:
+    """
+    A `CsrfClient` with a valid CSRF token, logged in as `user` if given. To
+    test a failed check, override the header, e.g.
     `client.post(url, headers={"X-CSRFToken": ""})`.
     """
-    client = Client(enforce_csrf_checks=True, headers={"X-CSRFToken": CSRF_TOKEN})
+    client = CsrfClient()
     if user is not None:
         client.force_login(user)
     client.cookies["csrftoken"] = CSRF_TOKEN

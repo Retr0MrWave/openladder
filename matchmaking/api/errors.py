@@ -20,7 +20,9 @@ error with its own code, and `ninja.errors.ValidationError` with a list of
 `field_error()`s for errors in fields that the schema can't check. Other
 exceptions are mapped to their HTTP status, with the snake_cased status phrase
 as the code: `bad_request`, `unauthorized`, `forbidden` or `not_found`. Use
-`ApiError` for any other status.
+`ApiError` for any other status. A status whose phrase isn't an `ErrorCode`
+member, e.g. a plain `HttpError(409)`, is a server error (500), so the API
+never sends a code that its schema doesn't list.
 
 Declare every error status an endpoint can return with `error_responses()`,
 so the OpenAPI schema documents them:
@@ -37,6 +39,9 @@ from ninja import NinjaAPI, Schema
 from ninja.errors import HttpError, ValidationError
 
 
+# Every code the API sends. Clients get them as a closed union, so add a member
+# before sending a new code, e.g. `too_many_requests` before using Ninja's
+# throttling, which returns 429. (Not a docstring: it would go into the schema.)
 class ErrorCode(StrEnum):
     bad_request = "bad_request"  # 400: the body isn't valid JSON
     invalid_credentials = "invalid_credentials"  # 400
@@ -91,10 +96,10 @@ def install_error_handlers(api: NinjaAPI) -> None:
 
     def error_response(request, status, code=None, detail=None, errors=None) -> HttpResponse:
         status = HTTPStatus(status)
-        body = {
-            "code": code or status.phrase.lower().replace(" ", "_"),
-            "detail": detail or status.phrase,
-        }
+        code = code or status.phrase.lower().replace(" ", "_")
+        if code not in ErrorCode:
+            raise ValueError(f"{code!r} isn't an ErrorCode: add it, or raise ApiError with one")
+        body = {"code": code, "detail": detail or status.phrase}
         if errors is not None:
             body["errors"] = errors
         return api.create_response(request, body, status=status)

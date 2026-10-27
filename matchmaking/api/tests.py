@@ -1,11 +1,13 @@
+import re
 from datetime import timedelta
 from http import HTTPStatus
 from unittest import skipUnless
 
+from django.contrib.auth import get_user_model, login
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, connection, transaction
 from django.http import Http404
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import path
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -36,6 +38,8 @@ from matchmaking.api.testing import CSRF_TOKEN, csrf_client, make_match, make_qu
 from matchmaking.models import Game, Rating, Score
 from matchmaking.ratings import DEFAULT_MU, DEFAULT_SIGMA
 
+User = get_user_model()
+
 CSRF_FAILED = {
     "code": "csrf_failed",
     "detail": "CSRF check failed. Fetch /api/v1/auth/csrf and retry.",
@@ -50,6 +54,10 @@ class QueueIn(Schema):
     queue_id: int
 
 
+class LoginIn(Schema):
+    username: str
+
+
 class ExampleGamePageOut(PageMeta):
     items: list[GameRefOut]
 
@@ -62,6 +70,13 @@ def join(request, payload: QueueIn):
 @example_api.post("/public", auth=csrf_auth)
 def public(request):
     return {"username": request.user.get_username()}
+
+
+@example_api.post("/login", auth=csrf_auth)
+def log_in(request, payload: LoginIn):
+    # Rotates the CSRF token, like the real login and register endpoints
+    login(request, User.objects.get(username=payload.username))
+    return {"ok": True}
 
 
 @example_api.post("/exempt")
@@ -183,6 +198,11 @@ class ErrorResponseTests(TestCase):
                 self.assertEqual(response.status_code, status)
                 self.assertEqual(response.json()["code"], code)
 
+    def test_status_without_error_code(self):
+        # A plain HttpError(409) would send "conflict", which clients don't know
+        with self.assertRaisesMessage(ValueError, "'conflict' isn't an ErrorCode"):
+            self.client.get("/api/http-error/409")
+
     def test_error_responses(self):
         self.assertEqual(error_responses(401, 404), {401: ErrorOut, 404: ErrorOut})
 
@@ -241,6 +261,31 @@ class CsrfTests(TestCase):
 
     def test_csrf_exempt_operation(self):
         response = self.post(csrf_client(self.user), "/api/exempt", x_csrftoken="")
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+
+    def test_client_sends_the_rotated_token(self):
+        # Logging in rotates the token, and the client sends the new one
+        client = csrf_client()
+        response = client.post(
+            "/api/login", {"username": "testuser"}, content_type="application/json"
+        )
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        self.assertNotEqual(client.cookies["csrftoken"].value, CSRF_TOKEN)
+
+        response = self.post(client, "/api/join")
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        response = self.post(client, "/api/join", x_csrftoken=CSRF_TOKEN)
+        self.assertEqual(response.json(), CSRF_FAILED)
+
+    def test_docs_send_the_csrf_token(self):
+        # Ninja's docs only send it if the API's default auth has `csrf` set
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.user)
+        response = client.get("/api/docs")
+        self.assertContains(response, 'data-api-csrf="true"')
+        [token] = re.findall(r'data-csrf-token="([^"]+)"', response.text)
+
+        response = self.post(client, "/api/join", x_csrftoken=token)
         self.assertEqual(response.status_code, HTTPStatus.OK)
 
 

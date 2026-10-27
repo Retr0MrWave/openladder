@@ -39,9 +39,10 @@ def enforce_csrf(request: HttpRequest) -> None:
 class SessionAuth(NinjaSessionAuth):
     """A logged-in session; unsafe methods also need a valid CSRF token."""
 
-    def __init__(self) -> None:
-        # Ninja would check CSRF before the session; enforce_csrf runs after it
-        super().__init__(csrf=False)
+    # Ninja checks CSRF here, before the login check; authenticate() checks it
+    # after. Its `csrf` flag stays on, which makes the API docs send the token.
+    def _get_key(self, request: HttpRequest) -> str | None:
+        return request.COOKIES.get(self.param_name)
 
     def authenticate(self, request: HttpRequest, key: str | None):
         if not request.user.is_authenticated:
