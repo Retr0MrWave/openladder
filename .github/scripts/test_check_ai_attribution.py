@@ -91,6 +91,14 @@ def test_coauthors_ignores_other_lines(message):
         ("Someone <openhands@all-hands.dev>", "OpenHands"),
         ("Amp <amp@ampcode.com>", "Amp"),
         ("Warp <agent@warp.dev>", "Warp"),
+        # Any address at a vendor whose tools commit from several
+        ("Ann <ann@anthropic.com>", "Claude"),
+        ("Someone <codex@openai.com>", "OpenAI"),
+        # A bot's GitHub address, whatever the name
+        ("Someone <176961590+gemini-code-assist[bot]@users.noreply.github.com>", "Gemini"),
+        ("Someone <devin-ai-integration[bot]@users.noreply.github.com>", "Devin"),
+        ("Someone <161369871+google-labs-jules[bot]@users.noreply.github.com>", "Jules"),
+        ("Someone <199175422+chatgpt-codex-connector[bot]@users.noreply.github.com>", "Codex"),
         # By name, whatever the email address
         ("Claude Code <claude@example.com>", "Claude"),
         ("Claude Sonnet 4.5 <claude@example.com>", "Claude"),
@@ -124,6 +132,7 @@ def test_coauthors_ignores_other_lines(message):
         ),
         ("OpenHands <openhands@example.com>", "OpenHands"),
         ("Amazon Q Developer <q@example.com>", "Amazon Q"),
+        ("OpenAI <bot@example.com>", "OpenAI"),
         # A bare name or address, without the usual "Name <email>"
         ("Copilot", "GitHub Copilot"),
         ("noreply@anthropic.com", "Claude"),
@@ -147,12 +156,13 @@ def test_ai_tool_recognises_known_tools(identity, tool):
         "Ada Copilotfan <ada@example.com>",
         "Ada <ada.cursor@example.com>",
         "Ada <ada+copilot@example.com>",
-        "Ada <xnoreply@anthropic.com>",
+        "Ada <ada@notanthropic.com>",
+        "Ada <ada@anthropic.com.example.org>",
+        "Ada <ada+gemini-code-assist[bot]@example.com>",
         "Ada Lovelace (aider fan) <ada@example.com>",
-        # People who work at an AI vendor
+        # People who work at an AI vendor whose tools have their own addresses
         "Jane Doe <jane@ampcode.com>",
         "Bob <bob@aider.chat>",
-        "Ann <ann@anthropic.com>",
         # Bots that aren't AI tools
         "dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>",
     ],
@@ -167,6 +177,7 @@ def test_known_ai_tools_are_lowercase():
         for entry in entries:
             assert entry == entry.strip().lower(), f"{tool}: {entry!r}"
             assert entry.count("@") <= 1, f"{tool}: {entry!r}"
+            assert not entry.endswith("[bot]") or "@" not in entry, f"{tool}: {entry!r}"
 
 
 # Commits
@@ -234,6 +245,8 @@ def test_checkbox_is_none_when_missing(body):
         # Indented by 4 spaces or a tab, a list item is code
         "Text.\n\n    - [x] AI tools were used",
         "\t- [x] AI tools were used",
+        # An HTML comment hides everything up to "-->", even past the end of a list item
+        "- Notes\n  <!-- unclosed\n- [x] AI tools were used\n<!-- -->",
     ],
 )
 def test_checkbox_ignores_comments_and_code(hidden):
@@ -267,6 +280,63 @@ def test_checkbox_reads_boxes_after_markdown_that_hides_nothing(text):
 def test_checkbox_reads_boxes_after_a_closed_block_inside_an_unclosed_one():
     body = "```\n<!--\n- [x] AI tools were used\n-->\n- [ ] AI tools were used: for real\n"
     assert check.checkbox(body, check.PR_AI_BOX) is False
+
+
+# GitHub's Markdown API renders each of these with the box shown or not, as listed
+@pytest.mark.parametrize(
+    ("markdown", "shown"),
+    [
+        # The end of a list item ends the code block in it, so a later fence can't
+        ("- Notes\n  ```\n  unclosed\n- [x] AI tools were used\n\n```\nlater\n```", True),
+        ("- a\n  - b\n    ```\n    code\n  - [x] AI tools were used\n\n```\nlater\n```", True),
+        # including after a line that lazily continues the list item's paragraph
+        ("- item\nlazy\n  ```\n  code\n- [x] AI tools were used\n\n```\nlater\n```", True),
+        # In a list item, a closing fence can be indented by up to 3 more spaces
+        ("- Notes\n  ```\n  code\n     ```\n  - [x] AI tools were used\n\n```\nlater\n```", True),
+        # Task list items can be nested
+        ("- a\n  - b\n    - [x] AI tools were used", True),
+        ("- a\n\n  - [x] AI tools were used", True),
+        # Outside a list, only a closing fence ends a code block, whatever the indentation
+        ("  ```\n- [x] AI tools were used\n  ```", False),
+        # "2." starts a new list, which a less indented fence ends
+        ("- item\n2. lazy\n  ```\n  code\n- [x] AI tools were used\n\n```", False),
+        # Code in a list item
+        ("- a\n\n      - [x] AI tools were used", False),
+        ("- ```\n  - [x] AI tools were used\n  ```", False),
+        ("-      - [x] AI tools were used", False),
+        # "- - -" is a thematic break, not a list item
+        ("- - -\n  ```\n- [x] AI tools were used\n\n```", False),
+        # Only "1." can start an ordered list in the middle of a paragraph
+        ("Text.\n2. [x] AI tools were used", False),
+        # but any list item can follow a block quote
+        ("> quote\n2. [x] AI tools were used", True),
+        ("> quote\nlazy\n2. [x] AI tools were used", True),
+        ("- > quote\n  2. [x] AI tools were used", True),
+        ("> quote\n-\n    ```\n  - [x] AI tools were used\n\n```", False),
+        # 4 spaces continue a paragraph rather than start code or a list item
+        ("Text.\n    - [x] AI tools were used", False),
+    ],
+)
+def test_task_items_follow_commonmark(markdown, shown):
+    assert ((True, "AI tools were used") in check.task_items(markdown)) is shown
+
+
+@pytest.mark.parametrize(
+    "markdown",
+    [
+        "```\n" + PR_TEMPLATE_SECTION.format(no_ai=" ", ai_used="x") + "```",
+        "<!--\n- [ ] No AI tools\n- [x] AI tools were used\n-->",
+        "> - [ ] No AI tools\n> - [x] AI tools were used",
+        # GitHub shows this box, since the first fence is part of the <div> HTML block,
+        # which this script doesn't follow: it reads the fences as a code block
+        "<div>\n```\n\n- [x] AI tools were used\n\n```",
+    ],
+)
+def test_boxes_that_github_may_hide_are_read_rather_than_skipped(markdown):
+    assert check.checkbox(markdown, check.PR_AI_BOX) is True
+    errors, warnings = check.check_pull_request([], markdown, [commit()])
+    assert len(errors) == 1 and "AI tools were used" in errors[0]
+    assert any("code block, comment or quote" in warning for warning in warnings)
 
 
 # Pull requests
@@ -343,10 +413,15 @@ def test_label_without_ai_commits_is_fine():
 
 
 @pytest.mark.parametrize("body", [None, "", "Bumps foo from 1.0 to 2.0."])
-def test_descriptions_without_the_template_are_not_checked(body):
+def test_descriptions_without_the_boxes_only_warn(body):
     errors, warnings = check.check_pull_request(["dependencies"], body, [commit()])
     assert errors == []
-    assert warnings == []
+    assert len(warnings) == 1
+    assert "no AI assistance boxes" in warnings[0]
+
+
+def test_descriptions_without_the_boxes_are_still_checked_against_the_commits():
+    assert_fails([], "Bumps foo from 1.0 to 2.0.", [ai_commit()], "ai-generated")
 
 
 def test_unticked_boxes_only_warn():
