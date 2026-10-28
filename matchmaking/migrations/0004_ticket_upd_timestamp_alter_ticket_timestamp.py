@@ -2,6 +2,7 @@
 
 import datetime
 
+import django.utils.timezone
 from django.db import migrations, models
 
 
@@ -14,7 +15,10 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="ticket",
             name="upd_timestamp",
-            field=models.DateTimeField(default=datetime.datetime.now),
+            # Was datetime.datetime.now (#20). Migrating calls this default once
+            # to fill in existing tickets, and a naive value makes Django warn.
+            # The default isn't kept in the database, so the schema is the same.
+            field=models.DateTimeField(default=django.utils.timezone.now),
         ),
         migrations.AlterField(
             model_name="ticket",
