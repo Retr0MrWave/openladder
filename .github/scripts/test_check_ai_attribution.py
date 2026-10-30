@@ -25,7 +25,7 @@ def pr_body(no_ai=" ", ai_used=" "):
 
 
 def commit(message="Fix a thing", author=HUMAN, sha="0123456789abcdef"):
-    """A commit as GET /repos/{owner}/{repo}/pulls/{number}/commits returns it."""
+    """A commit as GET /repos/{owner}/{repo}/compare/{basehead} lists it."""
     name, email = author.removesuffix(">").split(" <")
     return {"sha": sha, "commit": {"message": message, "author": {"name": name, "email": email}}}
 
@@ -133,6 +133,9 @@ def test_coauthors_ignores_other_lines(message):
         ("OpenHands <openhands@example.com>", "OpenHands"),
         ("Amazon Q Developer <q@example.com>", "Amazon Q"),
         ("OpenAI <bot@example.com>", "OpenAI"),
+        ("Qwen-Coder <qwen-coder@example.com>", "Qwen"),
+        ("DeepSeek V3 <bot@example.com>", "DeepSeek"),
+        ("Grok 4 <bot@example.com>", "Grok"),
         # A bare name or address, without the usual "Name <email>"
         ("Copilot", "GitHub Copilot"),
         ("noreply@anthropic.com", "Claude"),
@@ -197,6 +200,17 @@ def test_ai_credits_finds_trailers_and_authors():
 
 def test_ai_credits_ignores_human_coauthors():
     assert check.ai_credits([commit(f"Pair on it\n\nCo-authored-by: {HUMAN}")]) == []
+
+
+def test_vendor_domains_match_coauthors_but_not_authors():
+    # Someone who works at an AI vendor commits their own work from its domain
+    staff = "Ann <ann@anthropic.com>"
+    assert check.ai_credits([commit(author=staff)]) == []
+    assert check.ai_tool(staff, author=True) is None
+    assert len(check.ai_credits([commit(f"Pair on it\n\nCo-authored-by: {staff}")])) == 1
+    # A tool's own address still matches its commits
+    assert len(check.ai_credits([commit(author=CLAUDE)])) == 1
+    assert check.ai_tool(CLAUDE, author=True) == "Claude"
 
 
 def test_ai_credits_tolerates_a_missing_author():
@@ -336,7 +350,16 @@ def test_boxes_that_github_may_hide_are_read_rather_than_skipped(markdown):
     assert check.checkbox(markdown, check.PR_AI_BOX) is True
     errors, warnings = check.check_pull_request([], markdown, [commit()])
     assert len(errors) == 1 and "AI tools were used" in errors[0]
-    assert any("code block, comment or quote" in warning for warning in warnings)
+    assert any("code block, comment or block quote" in warning for warning in warnings)
+
+
+def test_the_hidden_boxes_warning_does_not_claim_github_hides_quoted_boxes():
+    # GitHub shows task list items in a block quote, which this script reads as text
+    markdown = "> - [ ] No AI tools\n> - [x] AI tools were used"
+    _, warnings = check.check_pull_request(["ai-generated"], markdown, [commit()])
+    assert len(warnings) == 1
+    assert "GitHub doesn't show" not in warnings[0]
+    assert "only found in" in warnings[0]
 
 
 # Pull requests

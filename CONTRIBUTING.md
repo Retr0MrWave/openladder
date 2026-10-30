@@ -74,8 +74,9 @@ pull request or issue (its code or its text):
 lacks the `ai-generated` label while a commit's `Co-authored-by` trailer (or
 author) is a known AI tool, or while the description ticks "AI tools were
 used". It also fails if the description ticks both boxes, or ticks "No AI
-tools" while the label is applied or a commit credits an AI tool. Issues whose
-form ticks the AI assistance box get the label automatically. The known tools
+tools" while the label is applied or a commit credits an AI tool, and it warns
+if neither box is ticked. Issues whose form ticks the AI assistance box get the
+label automatically. The known tools
 are listed in
 [`.github/scripts/check_ai_attribution.py`](.github/scripts/check_ai_attribution.py);
 if yours is missing, add its trailer's email address or name there and run

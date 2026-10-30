@@ -33,9 +33,10 @@ LABEL = "ai-generated"
 # Entries are lowercase, and matching ignores case.
 # - "name@example.com" matches that email address, also in GitHub's
 #   "ID+name@users.noreply.github.com" form.
-# - "@example.com" matches every address at that domain. Use it only for a
-#   vendor whose tools commit from several addresses there, since it also
-#   matches the vendor's staff. Otherwise list the tools' own addresses.
+# - "@example.com" matches every address at that domain in a Co-authored-by
+#   trailer. Use it only for a vendor whose tools commit from several addresses
+#   there, since it also matches the vendor's staff. For that reason it doesn't
+#   match a commit's author, so also list the tools' own addresses.
 # - "name[bot]" is a GitHub App. It matches that name or the app's address.
 # - Any other entry is a word or phrase that matches whole words of the name.
 #   Only add names that can't be a person's: Claude, Devin and Jules are first
@@ -46,6 +47,7 @@ KNOWN_AI_TOOLS = {
     "Amp": ["amp@ampcode.com"],
     "ChatGPT": ["chatgpt", "gpt"],
     "Claude": [
+        "noreply@anthropic.com",
         "@anthropic.com",
         "claude[bot]",
         "claude code",
@@ -55,12 +57,15 @@ KNOWN_AI_TOOLS = {
     ],
     "Codex": ["chatgpt-codex-connector[bot]", "codex"],
     "Cursor": ["cursoragent@cursor.com", "cursor"],
+    "DeepSeek": ["deepseek"],
     "Devin": ["devin-ai-integration[bot]", "devin ai"],
     "Gemini": ["gemini-code-assist[bot]", "gemini"],
     "GitHub Copilot": ["copilot@users.noreply.github.com", "copilot"],
+    "Grok": ["grok"],
     "Jules": ["google-labs-jules[bot]"],
     "OpenAI": ["@openai.com", "openai"],
     "OpenHands": ["openhands@all-hands.dev", "openhands"],
+    "Qwen": ["qwen"],
     "Tabnine": ["tabnine"],
     "Warp": ["agent@warp.dev"],
     "Windsurf": ["windsurf", "codeium"],
@@ -99,10 +104,13 @@ def coauthors(message):
     return TRAILER_RE.findall(normalize_newlines(message))
 
 
-def matches(entry, name, email):
-    """Return whether a KNOWN_AI_TOOLS entry matches a lowercase name and email."""
+def matches(entry, name, email, author=False):
+    """Return whether a KNOWN_AI_TOOLS entry matches a lowercase name and email.
+
+    `author` is whether they are a commit's author rather than a co-author.
+    """
     if entry.startswith("@"):
-        return email.endswith(entry)
+        return not author and email.endswith(entry)
     if entry.endswith("[bot]") and matches(f"{entry}@users.noreply.github.com", name, email):
         return True
     if "@" in entry:
@@ -110,13 +118,16 @@ def matches(entry, name, email):
     return re.search(rf"(?<![a-z0-9]){re.escape(entry)}(?![a-z0-9])", name) is not None
 
 
-def ai_tool(identity):
-    """Return the AI tool that a "Name <email>" identity belongs to, or None."""
+def ai_tool(identity, author=False):
+    """Return the AI tool that a "Name <email>" identity belongs to, or None.
+
+    `author` is whether the identity is a commit's author rather than a co-author.
+    """
     identity = identity.strip().lower()
     match = IDENTITY_RE.match(identity)
     name, email = (match.group(1), match.group(2).strip()) if match else (identity, identity)
     for tool, entries in KNOWN_AI_TOOLS.items():
-        if any(matches(entry, name, email) for entry in entries):
+        if any(matches(entry, name, email, author) for entry in entries):
             return tool
     return None
 
@@ -134,7 +145,7 @@ def ai_credits(commits):
         identities = [("author", f"{author.get('name', '')} <{author.get('email', '')}>")]
         identities += [("co-author", value) for value in coauthors(item["commit"]["message"])]
         for role, identity in identities:
-            tool = ai_tool(identity)
+            tool = ai_tool(identity, author=role == "author")
             if tool:
                 credits.append(f"{sha}: {role} {identity} ({tool})")
     return credits
@@ -190,10 +201,11 @@ def task_items(text):
     """Return (ticked, text) for each task list item that GitHub shows in Markdown text.
 
     This follows CommonMark where task list items can hide: in list items, code
-    blocks and HTML comments. It reads block quotes as paragraphs and other HTML
-    as text. A fence or comment that is never closed hides nothing here, although
-    GitHub hides all the text after it, so that a stray one can't hide the AI
-    assistance boxes.
+    blocks and HTML comments. It reads block quotes as paragraphs, so it misses
+    the items GitHub shows in them, and other HTML as text, so it may find items
+    GitHub hides there. A fence or comment that is never closed hides nothing
+    here, although GitHub hides all the text after it, so that a stray one can't
+    hide the AI assistance boxes.
     """
     lines = normalize_newlines(text).expandtabs(4).split("\n")
     items = []
@@ -258,11 +270,12 @@ def task_items(text):
 
 def read_box(body, prefix):
     """Return whether the task list item starting with `prefix` is ticked, and whether
-    GitHub shows it.
+    it was found outside code blocks, comments and block quotes.
 
-    The first is None if there is no such item. If GitHub shows none, an item in
-    a code block, comment or quote counts, so that hiding the AI assistance
-    boxes, or Markdown that this script reads differently, can't skip the check.
+    The first is None if there is no such item. If there is none outside them,
+    an item in a code block, comment or block quote counts, so that hiding the
+    AI assistance boxes, or Markdown that this script reads differently, can't
+    skip the check.
     """
 
     def ticks(items):
@@ -321,9 +334,10 @@ def check_pull_request(labels, body, commits):
     elif not no_ai and not ai_used:
         warnings.append("The description doesn't tick an AI assistance box. Tick one.")
     if (no_ai is not None and not no_ai_shown) or (ai_used is not None and not ai_used_shown):
+        # GitHub hides boxes in code blocks and comments, but not in block quotes
         warnings.append(
-            "GitHub doesn't show the AI assistance boxes as checkboxes. Are they in a code "
-            "block, comment or quote? They were checked anyway, but move them out of it."
+            "The AI assistance boxes were only found in a code block, comment or block "
+            "quote. They were checked anyway, but move them out of it, as in the template."
         )
 
     return errors, warnings
