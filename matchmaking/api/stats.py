@@ -80,9 +80,9 @@ class MatchSummaryOut(Schema):
     id: int
     queue: QueueRefOut
     created_at: datetime
-    concluded_at: (
-        datetime | None
-    )  # null until it concludes, and for matches concluded before it was stored
+    # Null until the match concludes, and for matches that concluded before
+    # this time was stored
+    concluded_at: datetime | None
     status: MatchStatus
     my_team_index: int
     needs_my_confirmation: bool  # the result waits for me to confirm or reject it

@@ -24,8 +24,8 @@ ESTABLISHED_30_3 = 2004  # ordinal 21
 ESTABLISHED_25_2 = 1956  # ordinal 19
 
 
-# The tests pin the provisional threshold, so they don't depend on its calibration:
-# a rating with a sigma above 4 is provisional
+# A rating with a larger sigma is provisional. The tests pin this threshold, so
+# they don't depend on how it is calibrated.
 PROVISIONAL_SIGMA = 4.0
 
 
@@ -472,7 +472,8 @@ class MatchHistoryTests(StatsTestCase):
             [[self.alice], [self.bob]],
             scores=[11, 7],
             concluded=True,
-            # From (25, 25/3), shown as 1500, to (30, 4), shown as 1932
+            # From (25, 25/3), shown as 1500, to (30, 4), shown as 1932. A sigma
+            # of exactly the threshold is established.
             rating_changes={self.alice: (30.0, PROVISIONAL_SIGMA)},
         )
         [item] = self.history()["items"]
