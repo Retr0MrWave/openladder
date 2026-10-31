@@ -39,7 +39,7 @@ function rename_match_team(match_id, team_id) {
     bind_apply_btn_listener(match_id, team_id)
     bind_cancel_btn_listener(match_id, team_id)
 
-    $(`#team-table-${team_id}-title`).html(teamTableTitleInput(poll_teams_data[team_id]['name']))
+    $(`#team-table-${team_id}-title`).empty().append(teamTableTitleInput(poll_teams_data[team_id]['name']))
 }
 
 function submit_scores() {
@@ -73,16 +73,16 @@ function rename_match_team_apply(match_id, team_id) {
     console.warn(new_team_name)
     if (typeof new_team_name !== 'undefined' && old_team_name !== new_team_name) {
         set_team_name(match_id, new_team_name)
-        $(`#team-table-${team_id}-title`).html(new_team_name)
+        $(`#team-table-${team_id}-title`).text(new_team_name)
     } else {
         // don't set new team name
-        $(`#team-table-${team_id}-title`).html(old_team_name)
+        $(`#team-table-${team_id}-title`).text(old_team_name)
     }
 }
 
 function rename_match_team_cancel(match_id, team_id) {
     hide_edit_apply_btns(team_id)
-    $(`#team-table-${team_id}-title`).html(poll_teams_data[team_id]['name'])
+    $(`#team-table-${team_id}-title`).text(poll_teams_data[team_id]['name'])
 }
 
 function confirm_score(correct) {
@@ -126,7 +126,7 @@ function poll_match_status(match_id) {
         for (const team of data['teams']) {
             if (!(team.num in teams_being_edited) || !teams_being_edited[team.num]) {
                 console.log('rename team #', team.num, 'to', team.name)
-                $(`#team-table-${team.num}-title`).html(team.name)
+                $(`#team-table-${team.num}-title`).text(team.name)
             }
         }
 
