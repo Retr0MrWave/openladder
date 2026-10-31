@@ -50,3 +50,8 @@ ignore = ["E501"]
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "openladder.settings"
 python_files = ["tests.py", "test_*.py"]
+filterwarnings = [
+    # Django has to guess which time zone a naive datetime is in (#20). This
+    # also covers the migrations that build the test database.
+    "error:DateTimeField .* received a naive datetime:RuntimeWarning",
+]
