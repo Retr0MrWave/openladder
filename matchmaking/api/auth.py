@@ -51,7 +51,7 @@ class RegisterIn(Schema):
     # No length limits: the registration form reports an empty field along
     # with every other error
     username: str
-    password: str  # only once: the client checks that it was typed twice the same
+    password: str  # sent once: the client checks the confirmation itself
 
 
 def registration_errors(form: UserCreationForm) -> list[dict]:
@@ -72,7 +72,7 @@ def get_csrf_token(request: HttpRequest):
     """
     Set the `csrftoken` cookie, and return a token for the `X-CSRFToken`
     header that POST, PUT, PATCH and DELETE requests need. The cookie's value
-    works as well. Logging in and registering change it, so read it again
+    works as well. Logging in and registering replace the cookie, so read it
     before each request.
     """
     return {"csrf_token": get_token(request)}
