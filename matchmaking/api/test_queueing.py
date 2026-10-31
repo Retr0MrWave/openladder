@@ -255,6 +255,15 @@ class JoinTests(QueueingTestCase):
         )
         self.assert_ticket(self.alice, self.singles, self.now, later)
 
+    def test_rejoin_at_the_last_moment(self):
+        # The ticket is still active exactly KEEP_ALIVE_TIME after its last heartbeat
+        queued_at = self.now - KEEP_ALIVE_TIME
+        self.make_ticket(self.alice, self.singles, queued_at, queued_at)
+        self.assert_status(
+            self.join(self.singles.pk),
+            self.searching(self.singles, queued_at, self.now, waited_seconds=30),
+        )
+
     def test_switch_queue(self):
         self.join(self.singles.pk)
         for queue in (self.doubles, self.blitz):
@@ -436,6 +445,16 @@ class HeartbeatTests(QueueingTestCase):
         ticket = self.get_status(at=later).json()["ticket"]
         self.assertIs(ticket["is_active"], True)
         self.assertEqual(ticket["waited_seconds"], 200)
+
+    def test_last_moment(self):
+        # The ticket is still active exactly KEEP_ALIVE_TIME after its last heartbeat
+        queued_at = self.now - KEEP_ALIVE_TIME
+        self.make_ticket(self.alice, self.singles, queued_at, queued_at)
+        self.assert_status(
+            self.heartbeat(),
+            self.searching(self.singles, queued_at, self.now, waited_seconds=30),
+        )
+        self.assert_ticket(self.alice, self.singles, queued_at, self.now)
 
     def test_paused_ticket(self):
         # Coming back after an absence doesn't resume the search: the user does
