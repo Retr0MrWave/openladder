@@ -1,16 +1,21 @@
 import json
 import math
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from http import HTTPStatus
 
+import pydantic
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import BadRequest
+from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import Http404, get_object_or_404
 
+from matchmaking import scoring
 from matchmaking import utility as util
-from matchmaking.matchmaker import update_ratings
-from matchmaking.models import *
+from matchmaking.api.matches import TeamNameIn, TeamScoreIn
+from matchmaking.models import Match, Queue, Rating, Score, Ticket
 
 # This file contains views which, instead of serving a webpage, return some data in JSON format, usually for
 # processing by JavaScript on the front end to allow for dynamic elements
@@ -86,11 +91,40 @@ def keep_alive(request):
     return HttpResponse(util.get_and_update_ticket_status(request).value, content_type="text/plain")
 
 
+def match_id_param(request) -> int:
+    try:
+        return int(request.POST["match_id"])
+    except ValueError:
+        raise BadRequest from None
+
+
+def participant_match(request, *, for_update: bool = False) -> tuple:
+    """
+    The match in the `match_id` parameter: the match, its rows and the
+    caller's row, from `scoring.get_match_for_participant()`. Raises `Http404`
+    unless the caller is one of its players.
+    """
+    return scoring.get_match_for_participant(
+        request.user, match_id_param(request), for_update=for_update
+    )
+
+
+@contextmanager
+def locked_match(request) -> Iterator[tuple]:
+    """
+    `participant_match()`, locked for a change until the block ends. If the
+    block raises, nothing is written.
+    """
+    with transaction.atomic():
+        yield participant_match(request, for_update=True)
+
+
 @login_required
 @post_only(required_args=["match_id"])
 def get_match_users(request):
+    _, scores, _ = participant_match(request)
     users = []
-    for score in Score.objects.filter(match_id=request.POST["match_id"]):
+    for score in scores:
         users.append(
             {"user_id": score.user_id, "username": score.user.username, "team": score.team}
         )
@@ -101,18 +135,12 @@ def get_match_users(request):
 @login_required
 @post_only(required_args=["match_id"])
 def get_match_data(request):
-    match_id = int(request.POST["match_id"])
-    match = Match.objects.get(match_id=match_id)
-    score = Score.objects.get(match=match, user=request.user)
+    match, scores, score = participant_match(request)
 
     match_data = {
-        "teams": util.get_match_teams(match_id),
+        "teams": [team.get() for team in util.make_teams(scores)],
         "has_concluded": match.has_concluded,
-        "needs_confirmation": (
-            not score.score_confirmed
-            and util.all_scores_not_none(match)
-            and not match.has_concluded
-        ),
+        "needs_confirmation": scoring.needs_confirmation(match, scores, score),
     }
 
     return HttpResponse(json.dumps(match_data), content_type="application/json")
@@ -212,20 +240,24 @@ def get_game_stats(request):
     return HttpResponse(json.dumps(rating_history), content_type="application/json")
 
 
+# The match endpoints below accept the same values as the JSON API and follow
+# its rules (`matchmaking.scoring`). A change that the match's state doesn't
+# allow is a 409, and a match that the caller isn't in is a 404.
+
+
 @login_required
 @post_only(required_args=["match_id", "team_name"])
 def set_match_team_name(request):
-    match_id = int(request.POST["match_id"])
-    team_name = request.POST["team_name"]
+    try:
+        team_name = TeamNameIn(name=request.POST["team_name"]).name
+    except pydantic.ValidationError:
+        raise BadRequest from None
 
     try:
-        score = Score.objects.get(user=request.user, match_id=match_id)
-    except Score.DoesNotExist:
-        raise Http404
-
-    for teammate in Score.objects.filter(match_id=match_id, team=score.team):
-        teammate.team_name = team_name
-        teammate.save()
+        with locked_match(request) as (match, scores, score):
+            scoring.rename_team(match, scores, score, team_name)
+    except scoring.MatchStateError:
+        return HttpResponse(status=HTTPStatus.CONFLICT)
 
     return HttpResponse(status=HTTPStatus.OK)
 
@@ -233,27 +265,23 @@ def set_match_team_name(request):
 @login_required
 @post_only(required_args=["match_id", "team_num", "score"])
 def set_match_score(request):
-    match_id = int(request.POST["match_id"])
-    team_num = int(request.POST["team_num"])
-    score = int(request.POST["score"])
-
-    score_filter = Score.objects.filter(match_id=match_id, team=team_num)
-    if not score_filter:
-        raise Http404
-
-    for score_obj in score_filter:
-        if score_obj.score is not None:
-            return HttpResponse(HTTPStatus.CONFLICT)
-
-        score_obj.score = score
-        score_obj.save()
+    """
+    Report one team's score. Like reporting every team's score in the JSON
+    API, it counts as the caller's confirmation, and everyone else has to
+    confirm the result again.
+    """
+    try:
+        team = TeamScoreIn(team_index=request.POST["team_num"], score=request.POST["score"])
+    except pydantic.ValidationError:
+        raise BadRequest from None
 
     try:
-        user_score = Score.objects.get(user=request.user, match_id=match_id)
-        user_score.score_confirmed = True
-        user_score.save()
-    except Score.DoesNotExist:
-        pass
+        with locked_match(request) as (match, scores, score):
+            scoring.report_team_score(match, scores, score, team.team_index, team.score)
+    except scoring.MatchStateError:
+        return HttpResponse(status=HTTPStatus.CONFLICT)
+    except scoring.TeamMismatch:
+        raise Http404 from None
 
     return HttpResponse(status=HTTPStatus.OK)
 
@@ -261,24 +289,17 @@ def set_match_score(request):
 @login_required
 @post_only(required_args=["match_id", "correct"])
 def set_score_confirmed(request):
-    print(request.POST)
+    """
+    Confirm the reported scores (`correct=true`) or reject them (anything
+    else). Confirming a concluded match changes nothing.
+    """
     try:
-        score = Score.objects.get(user=request.user, match_id=request.POST["match_id"])
-    except Score.DoesNotExist:
-        raise Http404
-
-    if request.POST["correct"] == "true":
-        score.score_confirmed = True
-        score.save()
-    else:
-        for s in Score.objects.filter(match_id=request.POST["match_id"]):
-            s.score = None
-            s.score_confirmed = False
-            s.save()
-
-    if util.all_scores_confirmed(score.match):
-        update_ratings(score.match)
-        score.match.has_concluded = True
-        score.match.save()
+        with locked_match(request) as (match, scores, score):
+            if request.POST["correct"] == "true":
+                scoring.confirm_scores(match, scores, score, None)
+            else:
+                scoring.reject_scores(match, scores, None)
+    except scoring.MatchStateError:
+        return HttpResponse(status=HTTPStatus.CONFLICT)
 
     return HttpResponse(status=HTTPStatus.OK)

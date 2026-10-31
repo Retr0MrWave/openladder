@@ -28,6 +28,8 @@ jobs:
       - run: uv run manage.py check
       - run: uv run manage.py makemigrations --check --dry-run
       - run: uv run pytest
+      # pytest skips dot-directories unless they're named
+      - run: uv run pytest .github/scripts
 
   frontend:
     runs-on: ubuntu-latest

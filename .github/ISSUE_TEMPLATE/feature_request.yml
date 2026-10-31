@@ -19,4 +19,4 @@ body:
       label: AI assistance
       description: See [AI-assisted contributions](https://github.com/Retr0MrWave/openladder/blob/main/CONTRIBUTING.md#ai-assisted-contributions).
       options:
-        - label: An AI tool wrote or substantially shaped this issue. I've ended it with a "Generated with <tool>" line, and a maintainer will add the `ai-generated` label.
+        - label: An AI tool wrote or substantially shaped this issue. I've ended it with a "Generated with <tool>" line. Ticking this adds the `ai-generated` label.

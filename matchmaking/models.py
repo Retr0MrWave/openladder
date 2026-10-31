@@ -1,7 +1,6 @@
-from datetime import datetime
-
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 # This file is a data dictionary that django uses to create the SQL database
 
@@ -87,8 +86,8 @@ class Ticket(models.Model):
         settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.CASCADE
     )
     queue = models.ForeignKey(Queue, on_delete=models.CASCADE)
-    timestamp = models.DateTimeField(default=datetime.now)
-    upd_timestamp = models.DateTimeField(default=datetime.now)
+    timestamp = models.DateTimeField(default=timezone.now)
+    upd_timestamp = models.DateTimeField(default=timezone.now)
 
     def __str__(self):
         return str(self.user)
