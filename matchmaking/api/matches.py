@@ -31,7 +31,7 @@ from matchmaking.api.common import current_match, queue_ref, user_ref
 from matchmaking.api.errors import ApiError, ErrorCode, error_responses, field_error
 from matchmaking.api.schemas import MatchStatus, QueueRefOut, UserOut
 from matchmaking.models import Match, Score
-from matchmaking.ratings import display_delta, display_rating_after
+from matchmaking.ratings import display_delta, display_rating_after, is_provisional
 
 # `scoring` imports the `matchmaking.api` package, which imports this module,
 # so `scoring` may still be loading here: use it only inside functions
@@ -58,6 +58,7 @@ class PlayerOut(Schema):
     user: UserOut
     score_confirmed: bool
     rating_after: int | None  # the displayed rating after this match; null until it concludes
+    provisional: bool | None  # whether rating_after is provisional; null when it is
     rating_delta: int | None  # how much this match changed the displayed rating; null until then
 
 
@@ -79,12 +80,14 @@ class MatchOut(Schema):
 
 
 def player_out(score: Score) -> dict:
+    rating_after = display_rating_after(
+        rating_after=score.rating_after, sigma_after=score.sigma_after
+    )
     return {
         "user": user_ref(score.user),
         "score_confirmed": score.score_confirmed,
-        "rating_after": display_rating_after(
-            rating_after=score.rating_after, sigma_after=score.sigma_after
-        ),
+        "rating_after": rating_after,
+        "provisional": None if rating_after is None else is_provisional(score.sigma_after),
         "rating_delta": display_delta(
             rating_after=score.rating_after,
             rating_delta=score.rating_delta,

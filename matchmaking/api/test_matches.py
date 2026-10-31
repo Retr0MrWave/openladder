@@ -12,7 +12,13 @@ from matchmaking.api import api
 from matchmaking.api.common import queue_ref
 from matchmaking.api.testing import csrf_client, make_match, make_queue, make_user
 from matchmaking.models import Match, Queue, Rating, Score
-from matchmaking.ratings import DEFAULT_MU, DEFAULT_SIGMA, display_delta, display_rating
+from matchmaking.ratings import (
+    DEFAULT_MU,
+    DEFAULT_SIGMA,
+    display_delta,
+    display_rating,
+    is_provisional,
+)
 
 UNAUTHORIZED = {"code": "unauthorized", "detail": "Unauthorized"}
 CSRF_FAILED = {
@@ -144,11 +150,14 @@ class MatchTestCase(TestCase):
             [(rating.user_id, rating.mu, rating.sigma) for rating in ratings],
         )
 
-    def player(self, user, confirmed=False, rating_after=None, rating_delta=None) -> dict:
+    def player(
+        self, user, confirmed=False, rating_after=None, provisional=None, rating_delta=None
+    ) -> dict:
         return {
             "user": {"id": user.pk, "username": user.username},
             "score_confirmed": confirmed,
             "rating_after": rating_after,
+            "provisional": provisional,
             "rating_delta": rating_delta,
         }
 
@@ -222,17 +231,34 @@ class GetMatchTests(MatchTestCase):
             scores=[6, 3],
             confirmed=[self.alice, self.bob],
             concluded=True,
-            rating_changes={self.alice: (28.0, 7.0), self.bob: (22.0, 7.5)},
+            rating_changes={self.alice: (28.0, 3.5), self.bob: (22.0, 7.5)},
         )
         body = self.assert_ok(self.get(match.pk))
         self.assertEqual(body["status"], "concluded")
         self.assertIs(body["needs_my_confirmation"], False)
-        # Displayed ratings: 1500 + 24 * (mu - 3 * sigma); a new player shows 1500
+        # Displayed ratings: 1500 + 24 * (mu - 3 * sigma); a new player shows
+        # 1500. A sigma above 4 is provisional.
         self.assertEqual(
             [team["players"] for team in body["teams"]],
             [
-                [self.player(self.alice, confirmed=True, rating_after=1668, rating_delta=168)],
-                [self.player(self.bob, confirmed=True, rating_after=1488, rating_delta=-12)],
+                [
+                    self.player(
+                        self.alice,
+                        confirmed=True,
+                        rating_after=1920,
+                        provisional=False,
+                        rating_delta=420,
+                    )
+                ],
+                [
+                    self.player(
+                        self.bob,
+                        confirmed=True,
+                        rating_after=1488,
+                        provisional=True,
+                        rating_delta=-12,
+                    )
+                ],
             ],
         )
 
@@ -247,7 +273,10 @@ class GetMatchTests(MatchTestCase):
         body = self.assert_ok(self.get(match.pk))
         for team in body["teams"]:
             [player] = team["players"]
-            self.assertEqual((player["rating_after"], player["rating_delta"]), (None, None))
+            self.assertEqual(
+                (player["rating_after"], player["provisional"], player["rating_delta"]),
+                (None, None, None),
+            )
 
     def test_partial_report(self):
         # Left by the old per-team endpoint
@@ -648,17 +677,19 @@ class ConfirmTests(MatchTestCase):
             delta = display_rating(rating.mu, rating.sigma) - display_rating(
                 DEFAULT_MU, DEFAULT_SIGMA
             )
-            expected.append((display_rating(rating.mu, rating.sigma), delta))
+            expected.append(
+                (display_rating(rating.mu, rating.sigma), is_provisional(rating.sigma), delta)
+            )
         self.assertEqual(
             [
-                (player["rating_after"], player["rating_delta"])
+                (player["rating_after"], player["provisional"], player["rating_delta"])
                 for team in body["teams"]
                 for player in team["players"]
             ],
             expected,
         )
-        self.assertGreater(expected[0][1], 0)
-        self.assertLess(expected[1][1], 0)
+        self.assertGreater(expected[0][2], 0)
+        self.assertLess(expected[1][2], 0)
         # The stored values give the same delta
         score = Score.objects.get(match=match, user=self.alice)
         self.assertEqual(
@@ -668,7 +699,7 @@ class ConfirmTests(MatchTestCase):
                 sigma_before=score.sigma_before,
                 sigma_after=score.sigma_after,
             ),
-            expected[0][1],
+            expected[0][2],
         )
 
     def test_every_player_confirms(self):
@@ -1054,7 +1085,13 @@ class MatchesOpenApiTests(TestCase):
                 "teams",
             ],
             "TeamOut": ["index", "name", "score", "players"],
-            "PlayerOut": ["user", "score_confirmed", "rating_after", "rating_delta"],
+            "PlayerOut": [
+                "user",
+                "score_confirmed",
+                "rating_after",
+                "provisional",
+                "rating_delta",
+            ],
             "TeamNameIn": ["name"],
             "ScoresIn": ["scores"],
             "TeamScoreIn": ["team_index", "score"],
