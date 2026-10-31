@@ -6,8 +6,10 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
 from django.shortcuts import redirect, render
 
+from matchmaking import scoring
 from matchmaking import utility as util
-from matchmaking.models import *
+from matchmaking.api.common import current_match
+from matchmaking.models import Game, Queue, Rating
 from matchmaking.utility import ListItem
 
 # All views are methods which fetch data needed for a template and then serving that template with the context
@@ -87,27 +89,25 @@ def queue_status(request):
     return render(request, "matchmaking/matchmaking.html", locals())
 
 
+# Only the match's players can open it; anyone else gets a 404
 @login_required
 def match_room(request, match_id):
-    match = Match.objects.get(match_id=match_id)
-    scores = Score.objects.filter(match=match)
-    teams = util.make_teams(scores)
-
-    user_team = -1
-    for team in teams:
-        try:
-            index = team.users.index(request.user)
-            user_team = teams.index(team)
-        except ValueError:
-            pass
-
-    return render(request, "matchmaking/match/match_room.html", locals())
+    match, scores, score = scoring.get_match_for_participant(request.user, match_id)
+    context = {
+        "match_id": match.match_id,
+        "teams": util.make_teams(scores),
+        "user_team": score.team,
+    }
+    return render(request, "matchmaking/match/match_room.html", context)
 
 
+# Redirects to the user's newest unconcluded match, or to the queue page without one
 @login_required
 def found_match(request):
-    match_id = Match.objects.get(score__user=request.user, has_concluded=False).match_id
-    return redirect(f"/matchmaking/match/{match_id}")
+    match = current_match(request.user)
+    if match is None:
+        return redirect("/matchmaking/")
+    return redirect(f"/matchmaking/match/{match.match_id}")
 
 
 @login_required
