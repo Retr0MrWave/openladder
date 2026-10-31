@@ -1,8 +1,10 @@
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
+from unittest.mock import patch
 
 from django.test import TestCase
 
+from matchmaking import ratings
 from matchmaking.api import api
 from matchmaking.api.testing import csrf_client, make_match, make_queue, make_user
 from matchmaking.models import Match, Rating, Score
@@ -22,8 +24,13 @@ ESTABLISHED_30_3 = 2004  # ordinal 21
 ESTABLISHED_25_2 = 1956  # ordinal 19
 
 
+# The tests pin the provisional threshold, so they don't depend on its calibration:
+# a rating with a sigma above 4 is provisional
+PROVISIONAL_SIGMA = 4.0
+
+
 def rate(user, game, mu, sigma):
-    """Give `user` this rating in `game`. A sigma above 4 is provisional."""
+    """Give `user` this rating in `game`."""
     Rating.objects.update_or_create(user=user, game=game, defaults={"mu": mu, "sigma": sigma})
 
 
@@ -45,6 +52,9 @@ def user_json(user):
 
 
 class StatsTestCase(TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(ratings, "PROVISIONAL_SIGMA", PROVISIONAL_SIGMA))
+
     def get(self, user, url, params=None):
         client = csrf_client(user) if user is not None else csrf_client()
         return client.get(url, params)
@@ -122,10 +132,10 @@ class OpenApiTests(TestCase):
 
     def test_paths(self):
         expected = {
-            "/api/v1/me/stats": {"200", "401"},
-            "/api/v1/me/matches": {"200", "401", "422"},
-            "/api/v1/me/games/{game_id}/rating-history": {"200", "401", "404", "422"},
-            "/api/v1/games/{game_id}/leaderboard": {"200", "401", "404", "422"},
+            "/api/v1/me/stats": {200, 401},
+            "/api/v1/me/matches": {200, 401, 422},
+            "/api/v1/me/games/{game_id}/rating-history": {200, 401, 404, 422},
+            "/api/v1/games/{game_id}/leaderboard": {200, 401, 404, 422},
         }
         for path, statuses in expected.items():
             with self.subTest(path=path):
@@ -135,7 +145,7 @@ class OpenApiTests(TestCase):
                 self.assertEqual(operation["tags"], ["stats"])
                 self.assertEqual(operation["security"], [{"SessionAuth": []}])
                 self.assertEqual(set(operation["responses"]), statuses)
-                for status in statuses - {"200"}:
+                for status in statuses - {200}:
                     self.assertEqual(
                         operation["responses"][status]["content"]["application/json"]["schema"],
                         {"$ref": "#/components/schemas/ErrorOut"},
@@ -150,7 +160,7 @@ class OpenApiTests(TestCase):
         }
         for path, schema_name in expected.items():
             with self.subTest(path=path):
-                response = self.schema["paths"][path]["get"]["responses"]["200"]
+                response = self.schema["paths"][path]["get"]["responses"][200]
                 self.assertEqual(
                     response["content"]["application/json"]["schema"],
                     {"$ref": f"#/components/schemas/{schema_name}"},
@@ -202,7 +212,12 @@ class MyStatsTests(StatsTestCase):
     def test_without_ratings(self):
         self.assertEqual(
             self.stats(self.alice),
-            {"matches_played": 0, "games": [], "highest_rated_game": None, "most_played_game": None},
+            {
+                "matches_played": 0,
+                "games": [],
+                "highest_rated_game": None,
+                "most_played_game": None,
+            },
         )
 
     def test_stats(self):
@@ -380,7 +395,9 @@ class MatchHistoryTests(StatsTestCase):
                     "concluded_at": "2026-10-01T17:00:00Z",
                     "status": "concluded",
                     "my_team_index": 0,
+                    "needs_my_confirmation": False,
                     "rating_after": 1644,
+                    "provisional": True,
                     "rating_delta": 144,
                 },
                 {
@@ -390,7 +407,9 @@ class MatchHistoryTests(StatsTestCase):
                     "concluded_at": None,
                     "status": "awaiting_scores",
                     "my_team_index": 1,
+                    "needs_my_confirmation": False,
                     "rating_after": None,
+                    "provisional": None,
                     "rating_delta": None,
                 },
                 {
@@ -400,14 +419,66 @@ class MatchHistoryTests(StatsTestCase):
                     "concluded_at": None,
                     "status": "awaiting_confirmation",
                     "my_team_index": 1,
+                    "needs_my_confirmation": False,  # Alice has confirmed
                     "rating_after": None,
+                    "provisional": None,
                     "rating_delta": None,
                 },
             ],
         )
-        # Bob lost, and his rating went down
-        [bobs_item] = [item for item in self.history(self.bob)["items"] if item["status"] == "concluded"]
-        self.assertEqual((bobs_item["rating_after"], bobs_item["rating_delta"]), (1548, 48))
+        # Bob lost: his mu went down, but his displayed rating went up as it
+        # became more certain
+        [bobs_item] = [
+            item for item in self.history(self.bob)["items"] if item["status"] == "concluded"
+        ]
+        self.assertEqual(
+            (bobs_item["rating_after"], bobs_item["provisional"], bobs_item["rating_delta"]),
+            (1548, True, 48),
+        )
+
+    def test_needs_my_confirmation(self):
+        # Alice reported the result, which counts as her confirmation
+        match = make_match(
+            self.tennis,
+            [[self.alice, self.carol], [self.bob]],
+            scores=[11, 7],
+            confirmed={self.alice},
+        )
+
+        def needs_confirmation(user):
+            [item] = self.history(user)["items"]
+            return item["needs_my_confirmation"]
+
+        self.assertEqual(
+            {
+                user.username: needs_confirmation(user)
+                for user in [self.alice, self.bob, self.carol]
+            },
+            {"alice": False, "bob": True, "carol": True},
+        )
+
+        # Not before every score is reported
+        Score.objects.filter(match=match, team=1).update(score=None)
+        self.assertFalse(needs_confirmation(self.bob))
+
+        # Nor after the match has concluded
+        Score.objects.filter(match=match, team=1).update(score=7)
+        Match.objects.filter(pk=match.pk).update(has_concluded=True)
+        self.assertFalse(needs_confirmation(self.bob))
+
+    def test_established_rating(self):
+        make_match(
+            self.tennis,
+            [[self.alice], [self.bob]],
+            scores=[11, 7],
+            concluded=True,
+            # From (25, 25/3), shown as 1500, to (30, 4), shown as 1932
+            rating_changes={self.alice: (30.0, PROVISIONAL_SIGMA)},
+        )
+        [item] = self.history()["items"]
+        self.assertEqual(
+            (item["rating_after"], item["provisional"], item["rating_delta"]), (1932, False, 432)
+        )
 
     def test_partial_report_awaits_scores(self):
         # The old per-team endpoint can leave one team's score set
@@ -428,7 +499,9 @@ class MatchHistoryTests(StatsTestCase):
         Score.objects.filter(match=match).update(sigma_before=None, sigma_after=None)
         [item] = self.history()["items"]
         self.assertEqual(item["status"], "concluded")
-        self.assertEqual((item["rating_after"], item["rating_delta"]), (None, None))
+        self.assertEqual(
+            (item["rating_after"], item["provisional"], item["rating_delta"]), (None, None, None)
+        )
 
     def test_order(self):
         # Newest first by when the match concluded, or else was created
@@ -567,8 +640,9 @@ class RatingHistoryTests(StatsTestCase):
         Match.objects.filter(pk=legacy.pk).update(concluded_at=None)
         first = self.play((27.0, 7.0), created=0, concluded=1)  # -> 1644
         second = self.play((29.0, 6.0), created=2, concluded=3)  # -> 1764
-        # Created before the second match, concluded after it
-        third = self.play((30.0, 5.0), created=0.5, concluded=6)  # -> 1860
+        # Created before the second match, concluded after it, and no longer
+        # provisional
+        third = self.play((30.0, PROVISIONAL_SIGMA), created=0.5, concluded=6)  # -> 1932
 
         # Left out: unconcluded matches, other games, other players' matches, and
         # matches rated before sigmas were stored
@@ -586,6 +660,7 @@ class RatingHistoryTests(StatsTestCase):
                     "created_at": iso(T0 - timedelta(hours=1)),
                     "concluded_at": None,
                     "rating": 1548,
+                    "provisional": True,
                     "rating_delta": 48,
                 },
                 {
@@ -593,6 +668,7 @@ class RatingHistoryTests(StatsTestCase):
                     "created_at": "2026-10-01T12:00:00Z",
                     "concluded_at": "2026-10-01T13:00:00Z",
                     "rating": 1644,
+                    "provisional": True,
                     "rating_delta": 96,
                 },
                 {
@@ -600,22 +676,22 @@ class RatingHistoryTests(StatsTestCase):
                     "created_at": "2026-10-01T14:00:00Z",
                     "concluded_at": "2026-10-01T15:00:00Z",
                     "rating": 1764,
+                    "provisional": True,
                     "rating_delta": 120,
                 },
                 {
                     "match_id": third.pk,
                     "created_at": "2026-10-01T12:30:00Z",
                     "concluded_at": "2026-10-01T18:00:00Z",
-                    "rating": 1860,
-                    "rating_delta": 96,
+                    "rating": 1932,
+                    "provisional": False,
+                    "rating_delta": 168,
                 },
             ],
         )
 
     def test_limit(self):
-        matches = [
-            self.play((25.0 + i / 10, 5.0), created=i, concluded=i + 0.5) for i in range(51)
-        ]
+        matches = [self.play((25.0 + i / 10, 5.0), created=i, concluded=i + 0.5) for i in range(51)]
         newest = [match.pk for match in matches]
 
         points = self.history()["points"]
@@ -768,9 +844,14 @@ class LeaderboardTests(StatsTestCase):
         for i in range(10):
             rate(make_user(f"player{i}"), self.queue.game, 20.0 + i, 2.0 + i / 2)
 
-        for user, me_is_null in [(self.users["frank"], False), (self.grace, True)]:
+        # The game, the count, the page, and my entry with its rank
+        for user, me in [
+            (self.users["carol"], self.entry("carol", 3, ESTABLISHED_25_2, False)),
+            (self.users["frank"], self.entry("frank", None, 1548, True)),
+            (self.grace, None),
+        ]:
             client = csrf_client(user)
             with self.subTest(user=user.username), self.assertNumQueries(AUTH_QUERIES + 4):
                 response = client.get(self.url, {"page_size": 5})
-            self.assertEqual(response.json()["me"] is None, me_is_null)
+            self.assertEqual(response.json()["me"], me)
             self.assertEqual(len(response.json()["items"]), 5)
