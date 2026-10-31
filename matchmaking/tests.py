@@ -91,7 +91,7 @@ class OldMatchTestCase(TestCase):
         return make_match(self.doubles, [[self.alice, self.bob], [self.carol, self.dave]], **kwargs)
 
     def backwards_match(self) -> Match:
-        """A doubles match whose rows are written last team first, the captains last."""
+        """A doubles match whose rows are written last team first, each in reverse join order."""
         match = Match.objects.create(queue=self.doubles, timestamp=timezone.now())
         for user, team in [(self.dave, 1), (self.carol, 1), (self.bob, 0), (self.alice, 0)]:
             Rating.objects.get_or_create(
