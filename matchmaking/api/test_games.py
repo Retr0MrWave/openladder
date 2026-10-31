@@ -217,7 +217,11 @@ class GamesOpenApiTests(TestCase):
         response = self.schema["paths"]["/api/v1/games"]["get"]["responses"][200]
         self.assertEqual(
             response["content"]["application/json"]["schema"],
-            {"type": "array", "items": {"$ref": "#/components/schemas/GameOut"}, "title": "Response"},
+            {
+                "type": "array",
+                "items": {"$ref": "#/components/schemas/GameOut"},
+                "title": "Response",
+            },
         )
         # Every field is always present, even when it is null
         for name, fields in {
