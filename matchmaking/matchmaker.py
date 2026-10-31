@@ -204,7 +204,7 @@ def get_ranks(teams, scores):
 
 # After a match has concluded, this function gathers participants ratings and updates them based on the matches result
 def update_ratings(match: Match):
-    scores = Score.objects.filter(match=match)
+    scores = Score.objects.filter(match=match).order_by("team", "score_id")
     teams = {}
     for score in scores:
         if score.team not in teams:
