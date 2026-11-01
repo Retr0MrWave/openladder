@@ -38,9 +38,9 @@ def iso(moment: datetime) -> str:
 class QueueingTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.singles = make_queue("Tennis", "Singles", "1,1")
-        cls.doubles = make_queue("Tennis", "Doubles", "2,2")
-        cls.blitz = make_queue("Chess", "Blitz", "1,1")
+        cls.singles = make_queue("Tennis", "Singles", [1, 1])
+        cls.doubles = make_queue("Tennis", "Doubles", [2, 2])
+        cls.blitz = make_queue("Chess", "Blitz", [1, 1])
         cls.tennis, cls.chess = cls.singles.game, cls.blitz.game
         cls.alice, cls.bob = make_user("alice"), make_user("bob")
 

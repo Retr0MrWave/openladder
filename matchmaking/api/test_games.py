@@ -21,17 +21,17 @@ class GamesTestCase(TestCase):
         # The ids the old icon lookup knows: game 1 and its queues 1 and 2
         cls.tennis = Game.objects.create(game_id=1, game_name="Tennis")
         cls.singles = Queue.objects.create(
-            queue_id=1, game=cls.tennis, queue_name="Singles", match_format="1,1"
+            queue_id=1, game=cls.tennis, queue_name="Singles", match_format=[1, 1]
         )
         cls.doubles = Queue.objects.create(
-            queue_id=2, game=cls.tennis, queue_name="Doubles", match_format="2,2"
+            queue_id=2, game=cls.tennis, queue_name="Doubles", match_format=[2, 2]
         )
         cls.chess = Game.objects.create(game_id=2, game_name="Chess")
         cls.blitz = Queue.objects.create(
-            queue_id=4, game=cls.chess, queue_name="Blitz", match_format="1,1"
+            queue_id=4, game=cls.chess, queue_name="Blitz", match_format=[1, 1]
         )
         cls.threes = Queue.objects.create(
-            queue_id=3, game=cls.chess, queue_name="Threes", match_format="1,1,1"
+            queue_id=3, game=cls.chess, queue_name="Threes", match_format=[1, 1, 1]
         )
         cls.croquet = Game.objects.create(game_id=3, game_name="Croquet")
 
@@ -118,7 +118,7 @@ class ListGamesTests(GamesTestCase):
         for game in (self.tennis, self.chess, self.croquet):
             Rating.objects.create(user=self.alice, game=game, mu=DEFAULT_MU, sigma=DEFAULT_SIGMA)
         for i in range(5):
-            Queue.objects.create(game=self.croquet, queue_name=f"Queue {i}", match_format="1,1")
+            Queue.objects.create(game=self.croquet, queue_name=f"Queue {i}", match_format=[1, 1])
             Game.objects.create(game_name=f"Game {i}")
 
         with self.assert_queries(2):

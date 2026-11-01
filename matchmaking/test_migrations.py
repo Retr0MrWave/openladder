@@ -1,0 +1,86 @@
+"""Migrations that convert data, run forwards and backwards."""
+
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
+from django.test import TransactionTestCase
+
+APP = "matchmaking"
+
+
+class MigrationTestCase(TransactionTestCase):
+    """Moves the test database between migrations, and back to the latest after each test."""
+
+    def migrate(self, name: str):
+        """Migrate this app to the migration `name`; returns the models at that state."""
+        MigrationExecutor(connection).migrate([(APP, name)])
+        return MigrationExecutor(connection).loader.project_state([(APP, name)]).apps
+
+    def tearDown(self):
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
+        super().tearDown()
+
+
+class MatchFormatMigrationTests(MigrationTestCase):
+    before = "0013_remove_placeholder_columns"
+    after = "0016_match_format_as_json"
+
+    def test_forwards_and_backwards(self):
+        apps = self.migrate(self.before)
+        game = apps.get_model(APP, "Game").objects.create(game_name="Tennis")
+        queues = apps.get_model(APP, "Queue").objects
+        for name, match_format in [
+            ("Singles", "1,1"),
+            ("Doubles", "2,2"),
+            ("1v2", " 1, 2 "),
+            ("Threes", "1,1,1"),
+        ]:
+            queues.create(game=game, queue_name=name, match_format=match_format)
+        handicaps = apps.get_model(APP, "FormatHandicap").objects
+        handicaps.create(game=game, team_sizes="1,2", team_size=1, mu=3.0, sigma=4.0)
+        handicaps.create(game=game, team_sizes="1,2,3", team_size=2, mu=5.0, sigma=6.0)
+
+        apps = self.migrate(self.after)
+        queues = apps.get_model(APP, "Queue").objects
+        self.assertEqual(
+            dict(queues.values_list("queue_name", "match_format")),
+            {"Singles": [1, 1], "Doubles": [2, 2], "1v2": [1, 2], "Threes": [1, 1, 1]},
+        )
+        handicaps = apps.get_model(APP, "FormatHandicap").objects
+        self.assertEqual(
+            sorted(handicaps.values_list("team_sizes", "team_size", "mu", "sigma")),
+            [([1, 2], 1, 3.0, 4.0), ([1, 2, 3], 2, 5.0, 6.0)],
+        )
+        # The matchmaker looks handicaps up by their team sizes
+        self.assertEqual(handicaps.get(team_sizes=[1, 2]).mu, 3.0)
+
+        apps = self.migrate(self.before)
+        queues = apps.get_model(APP, "Queue").objects
+        self.assertEqual(
+            dict(queues.values_list("queue_name", "match_format")),
+            {"Singles": "1,1", "Doubles": "2,2", "1v2": "1,2", "Threes": "1,1,1"},
+        )
+        handicaps = apps.get_model(APP, "FormatHandicap").objects
+        self.assertEqual(
+            sorted(handicaps.values_list("team_sizes", "team_size")), [("1,2", 1), ("1,2,3", 2)]
+        )
+
+    def test_unreadable_format_stops_the_migration(self):
+        apps = self.migrate(self.before)
+        game = apps.get_model(APP, "Game").objects.create(game_name="Tennis")
+        queue = apps.get_model(APP, "Queue").objects.create(
+            game=game, queue_name="Doubles", match_format="2v2"
+        )
+
+        with self.assertRaisesMessage(
+            ValueError, f"Queue {queue.pk} (Doubles) has the match format '2v2'"
+        ):
+            self.migrate(self.after)
+
+        # It stopped before converting anything, so it migrates once the
+        # format is corrected
+        queues = self.migrate("0014_match_format_as_text").get_model(APP, "Queue").objects
+        self.assertEqual(queues.get().match_format, "2v2")
+        queues.update(match_format="2,2")
+        queues = self.migrate(self.after).get_model(APP, "Queue").objects
+        self.assertEqual(queues.get().match_format, [2, 2])

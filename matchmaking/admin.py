@@ -1,5 +1,7 @@
+from django import forms
 from django.contrib import admin
 
+from .forms import MatchFormatField
 from .models import FormatHandicap, Game, Match, Queue, Rating, Score, Ticket
 
 
@@ -25,8 +27,20 @@ class FormatHandicapAdmin(admin.ModelAdmin):
         return False
 
 
+class QueueAdminForm(forms.ModelForm):
+    # Without a Meta, the admin adds every other field of `Queue` itself
+    match_format = MatchFormatField(
+        help_text="Each team's size, separated by commas: 1,1 for 1v1, 2,2 for 2v2, "
+        "1,1,1 for a three-way free-for-all."
+    )
+
+
+@admin.register(Queue)
+class QueueAdmin(admin.ModelAdmin):
+    form = QueueAdminForm
+
+
 admin.site.register(Rating)
-admin.site.register(Queue)
 admin.site.register(Match)
 admin.site.register(Score)
 admin.site.register(Ticket)

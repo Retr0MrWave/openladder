@@ -5,13 +5,7 @@ import math
 from django.db.models import QuerySet
 
 from matchmaking.api.schemas import MatchStatus, PageQuery
-from matchmaking.matchmaker import split_format
 from matchmaking.models import Game, Match, Queue
-
-
-def team_sizes(match_format: str) -> list[int]:
-    """A queue's team sizes, e.g. `[2, 2]` for the match format `"2,2"`."""
-    return split_format(match_format)[1]
 
 
 def user_ref(user) -> dict:

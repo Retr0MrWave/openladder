@@ -56,8 +56,8 @@ def pairs(*scores: tuple[int, int]) -> dict:
 class MatchTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.singles = make_queue("Tennis", "Singles", "1,1")
-        cls.doubles = make_queue("Tennis", "Doubles", "2,2")
+        cls.singles = make_queue("Tennis", "Singles", [1, 1])
+        cls.doubles = make_queue("Tennis", "Doubles", [2, 2])
         cls.tennis = cls.singles.game
         cls.alice, cls.bob = make_user("alice"), make_user("bob")
         cls.carol, cls.dave = make_user("carol"), make_user("dave")
@@ -1010,7 +1010,7 @@ class RatingUpdateTests(MatchTestCase):
 
     def test_uneven_teams(self):
         dave = self.dave
-        queue = make_queue("Tennis", "One against two", "1,2")
+        queue = make_queue("Tennis", "One against two", [1, 2])
         match = self.make_match_backwards(queue, [[dave], [self.alice, self.bob]])
         self.assert_ok(self.report(match.pk, result(6, 3), **self.as_user(dave)))
         for user in (self.alice, self.bob):

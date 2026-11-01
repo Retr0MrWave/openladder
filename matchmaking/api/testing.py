@@ -33,10 +33,12 @@ def make_user(username: str, password: str = "Test-password-1") -> User:
 
 
 def make_queue(
-    game_name: str = "Tennis", queue_name: str = "Singles", match_format: str = "1,1"
+    game_name: str = "Tennis", queue_name: str = "Singles", match_format: list[int] | None = None
 ) -> Queue:
-    """A queue, in a game that is created if needed."""
+    """A queue, in a game that is created if needed. The match format defaults to 1v1."""
     game, _ = Game.objects.get_or_create(game_name=game_name)
+    if match_format is None:
+        match_format = [1, 1]
     return Queue.objects.create(game=game, queue_name=queue_name, match_format=match_format)
 
 

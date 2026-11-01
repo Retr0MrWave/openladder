@@ -569,7 +569,7 @@ class MatchHistoryTests(StatsTestCase):
     def test_game_filter(self):
         tennis_match = make_match(self.tennis, [[self.alice], [self.bob]])
         chess_match = make_match(self.chess, [[self.alice], [self.bob]])
-        other_tennis_queue = make_queue("Tennis", "Doubles", "2,2")
+        other_tennis_queue = make_queue("Tennis", "Doubles", [2, 2])
         doubles_match = make_match(other_tennis_queue, [[self.alice, self.carol], [self.bob]])
 
         page = self.history(game_id=self.tennis.game.pk)
