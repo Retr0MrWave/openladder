@@ -542,7 +542,7 @@ class TickTests(TestCase):
                 [record] = logs.records
                 self.assertIsInstance(record.exc_info[1], ValidationError)
                 self.assertNothingStarted()
-            # Even if the subtest failed, so it doesn't fail the next ones
+            # Outside the subtest, so it runs even if the subtest failed
             queue.delete()
 
 

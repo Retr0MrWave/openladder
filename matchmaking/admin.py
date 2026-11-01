@@ -28,7 +28,7 @@ class FormatHandicapAdmin(admin.ModelAdmin):
 
 
 class QueueAdminForm(forms.ModelForm):
-    # The admin builds the form for every field of `Queue` from this one
+    # Without a Meta, the admin adds every other field of `Queue` itself
     match_format = MatchFormatField(
         help_text="Each team's size, separated by commas: 1,1 for 1v1, 2,2 for 2v2, "
         "1,1,1 for a three-way free-for-all."
