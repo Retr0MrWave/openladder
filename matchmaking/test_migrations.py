@@ -23,7 +23,7 @@ class MigrationTestCase(TransactionTestCase):
 
 class MatchFormatMigrationTests(MigrationTestCase):
     before = "0013_remove_placeholder_columns"
-    after = "0014_match_format_as_list"
+    after = "0016_match_format_as_json"
 
     def test_forwards_and_backwards(self):
         apps = self.migrate(self.before)
@@ -77,8 +77,9 @@ class MatchFormatMigrationTests(MigrationTestCase):
         ):
             self.migrate(self.after)
 
-        # Nothing changed, so it can migrate once the format is fixed
-        queues = self.migrate(self.before).get_model(APP, "Queue").objects
+        # It stopped before converting anything, so it migrates once the
+        # format is corrected
+        queues = self.migrate("0014_match_format_as_text").get_model(APP, "Queue").objects
         self.assertEqual(queues.get().match_format, "2v2")
         queues.update(match_format="2,2")
         queues = self.migrate(self.after).get_model(APP, "Queue").objects
