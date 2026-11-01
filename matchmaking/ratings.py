@@ -27,8 +27,10 @@ DEFAULT_SIGMA = 25 / 3
 DISPLAY_BASE = 1500
 DISPLAY_SCALE = 24
 
-# Ratings with a larger sigma are provisional
-PROVISIONAL_SIGMA = 4.0
+# Ratings with a larger sigma are provisional. Three quarters of a new
+# player's sigma: a 1v1 player gets there after 10 even matches against
+# players as new as they are (docs/ratings.md has the numbers)
+PROVISIONAL_SIGMA = 6.25
 
 
 def ordinal(mu: float, sigma: float) -> float:

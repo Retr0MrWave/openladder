@@ -237,7 +237,7 @@ class GetMatchTests(MatchTestCase):
         self.assertEqual(body["status"], "concluded")
         self.assertIs(body["needs_my_confirmation"], False)
         # Displayed ratings: 1500 + 24 * (mu - 3 * sigma); a new player shows
-        # 1500. A sigma above 4 is provisional.
+        # 1500. A sigma above PROVISIONAL_SIGMA (6.25) is provisional.
         self.assertEqual(
             [team["players"] for team in body["teams"]],
             [
