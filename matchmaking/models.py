@@ -11,6 +11,9 @@ class Game(models.Model):
     field1_name = models.CharField(max_length=15, blank=True)
     field2_name = models.CharField(max_length=15, blank=True)
     field3_name = models.CharField(max_length=15, blank=True)
+    lower_score_wins = models.BooleanField(
+        default=False, help_text="Whether the lowest score wins a match, as in golf."
+    )
 
     def __str__(self):
         return self.game_name
@@ -30,6 +33,36 @@ class Rating(models.Model):
 
     def __str__(self):
         return f"{self.user} {self.game}"
+
+
+class FormatHandicap(models.Model):
+    """
+    How much stronger or weaker the smaller teams of an uneven format are than
+    the sum of their players' skills, e.g. the single player in "1,2".
+
+    It is rated like a pseudo-player who plays for every team of `team_size`
+    in a match with these team sizes, so the ratings learn the handicap from
+    results. It starts at no advantage either way. See docs/ratings.md.
+    """
+
+    handicap_id = models.AutoField(primary_key=True)
+    game = models.ForeignKey(Game, on_delete=models.CASCADE)
+    # The format's team sizes from the smallest, e.g. "1,2"
+    team_sizes = models.CharField(max_length=15)
+    # The size of the teams it plays for: one smaller than the format's largest
+    team_size = models.PositiveIntegerField()
+    mu = models.FloatField()
+    sigma = models.FloatField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["game", "team_sizes", "team_size"], name="unique_handicap_per_format"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.game} {self.team_sizes}: teams of {self.team_size}"
 
 
 class Queue(models.Model):

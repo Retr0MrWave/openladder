@@ -1,7 +1,7 @@
 from django.test import SimpleTestCase, TestCase
 
 from matchmaking.api.testing import make_match, make_queue, make_user
-from matchmaking.matchmaker import update_ratings
+from matchmaking.matchmaker import rate, update_ratings
 from matchmaking.models import Rating, Score
 from matchmaking.ratings import (
     DEFAULT_MU,
@@ -97,6 +97,45 @@ class DisplayTests(SimpleTestCase):
         self.assertTrue(is_provisional(PROVISIONAL_SIGMA + 0.01))
         self.assertFalse(is_provisional(PROVISIONAL_SIGMA))
         self.assertFalse(is_provisional(1.0))
+
+
+class ProvisionalCalibrationTests(SimpleTestCase):
+    """How many matches a player stays provisional for, as docs/ratings.md says."""
+
+    def matches_until_established(self, team_sizes, opponent_sigma=None):
+        """
+        Matches until a new player is established, when every match is even:
+        everyone has the player's skill, and the same sigma or `opponent_sigma`.
+        The player's team finishes in each place in turn.
+        """
+        sigma = DEFAULT_SIGMA
+        for played in range(1, 100):
+            others = sigma if opponent_sigma is None else opponent_sigma
+            teams = [
+                [
+                    (DEFAULT_MU, sigma if index == 0 and seat == 0 else others)
+                    for seat in range(size)
+                ]
+                for index, size in enumerate(team_sizes)
+            ]
+            scores = [(played + index) % len(teams) for index in range(len(teams))]
+            new_teams, _ = rate(teams, scores)
+            sigma = new_teams[0][0][1]
+            if not is_provisional(sigma):
+                return played
+        raise AssertionError("Still provisional after 100 matches")
+
+    def test_new_player_is_provisional(self):
+        self.assertEqual(PROVISIONAL_SIGMA, 6.25)
+        self.assertTrue(is_provisional(DEFAULT_SIGMA))
+
+    def test_one_against_one(self):
+        self.assertEqual(self.matches_until_established([1, 1]), 10)
+        self.assertEqual(self.matches_until_established([1, 1], opponent_sigma=3.0), 6)
+
+    def test_other_formats(self):
+        self.assertEqual(self.matches_until_established([1, 1, 1]), 12)
+        self.assertEqual(self.matches_until_established([2, 2]), 17)
 
 
 class DatabaseExpressionTests(TestCase):

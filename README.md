@@ -2,10 +2,10 @@
 
 Open-source matchmaking and skill ratings for real-world games and sports.
 
-Players queue for a game, OpenLadder groups them into balanced teams using
-[TrueSkill](https://trueskill.org/), and after the match the players report and
-confirm the score. Ratings update automatically and feed per-game leaderboards
-and rating history graphs.
+Players queue for a game, OpenLadder groups them into balanced teams by
+rating, and after the match the players report and confirm the score. Ratings
+update automatically and feed per-game leaderboards and rating history graphs.
+[docs/ratings.md](docs/ratings.md) explains how ratings work.
 
 > [!NOTE]
 > OpenLadder is being modernised: the frontend is moving to SvelteKit and the
@@ -19,7 +19,8 @@ and rating history graphs.
   before settling for a worse one
 - Match rooms where teams can rename themselves and report scores, which the
   other players then confirm
-- Per-game ratings, leaderboards and rating history
+- Per-game ratings, leaderboards and rating history, with a learned handicap
+  for uneven formats such as 1v2, and games where the lowest score wins
 - Django admin for managing games, queues, matches and users
 
 ## Getting started
@@ -66,7 +67,20 @@ the site. Log in with the superuser you created to add or edit games, queues
 and matches, or to give other users staff access.
 
 A queue's **match format** is a comma-separated list of team sizes, for
-example `1,1` for 1v1 or `2,2` for 2v2.
+example `1,1` for 1v1 or `2,2` for 2v2. Turn on a game's **lower score wins**
+for games like golf.
+
+### Recomputing ratings
+
+```sh
+uv run manage.py recompute_ratings --dry-run  # show what would change
+uv run manage.py recompute_ratings            # or --game ID for one game
+```
+
+This resets every rating and replays the match history with the current
+rating model. Stop the matchmaker first. Run it once on existing match data
+after upgrading to the openskill-based ratings;
+[docs/ratings.md](docs/ratings.md) has the details.
 
 ### API
 
