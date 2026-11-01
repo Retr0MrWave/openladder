@@ -230,6 +230,13 @@ class CsrfTests(TestCase):
         self.assertEqual(response.status_code, HTTPStatus.OK)
         self.assertEqual(response.json(), {"queue_id": 1})
 
+    def test_form_encoded_body(self):
+        # The CSRF check reads request.POST, which must leave the body readable
+        # for the endpoint's JSON parser
+        response = csrf_client(self.user).post("/api/join", {"queue_id": 1})
+        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+        self.assertEqual(response.json()["code"], "bad_request")
+
     def test_safe_method_without_token(self):
         response = csrf_client(self.user).get("/api/conflict", headers={"X-CSRFToken": ""})
         self.assertEqual(response.status_code, HTTPStatus.CONFLICT)

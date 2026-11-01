@@ -30,6 +30,10 @@ def enforce_csrf(request: HttpRequest) -> None:
     """
     if getattr(request, "_ninja_csrf_exempt", False):
         return
+    # The check reads request.POST, which consumes a form-encoded body. Read the
+    # body first so Django keeps a copy for the endpoint's parser, which would
+    # otherwise fail with a 500 instead of rejecting the body with a 400.
+    _ = request.body
     if check_csrf(request) is not None:
         raise ApiError(
             403, ErrorCode.csrf_failed, "CSRF check failed. Fetch /api/v1/auth/csrf and retry."
