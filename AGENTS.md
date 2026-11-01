@@ -6,14 +6,17 @@ CONTRIBUTING.md applies to agents too.
 
 ## Project
 
-OpenLadder is a Django app for matchmaking and TrueSkill ratings in real-world
-games and sports.
+OpenLadder is a Django app for matchmaking and skill ratings in real-world
+games and sports. [docs/ratings.md](docs/ratings.md) explains the rating
+model, fairness and the replay command, including legal limits on what the
+rating code may do.
 
 - `openladder/`: Django project (settings, root URLs, WSGI/ASGI)
 - `matchmaking/`: the main app
   - `models.py`: games, queues, tickets (players queueing), matches,
-    scores, ratings
-  - `matchmaker.py`: matchmaking loop and rating updates
+    scores, ratings, format handicaps
+  - `matchmaker.py`: matchmaking loop (fairness, team forming) and rating
+    updates with openskill; the model's options are set once, on `MODEL`
   - `ratings.py`: the only place that turns `mu`/`sigma` into displayed
     ratings and deltas, rating order and the provisional rule
   - `views.py` + `templates/`: server-rendered pages
@@ -28,7 +31,7 @@ games and sports.
   - `static/js/matchmaking/`: jQuery frontend code (`static/*/libs/` is
     vendored, so never edit it)
   - `management/commands/`: `runserver_custom` (dev server + matchmaker),
-    `seed_demo`
+    `seed_demo`, `recompute_ratings` (replays the match history)
 - `frontend/`: the new SvelteKit SPA (TypeScript, Tailwind), built with
   `adapter-static`. Config is in `vite.config.ts`; there is no
   `svelte.config.js` since SvelteKit 3
@@ -62,9 +65,6 @@ pnpm lint && pnpm check && pnpm test && pnpm build
 pnpm format
 pnpm add -D <pkg>                                   # dependencies (never npm or yarn)
 ```
-
-`trueskill` emits a harmless `SyntaxWarning` on Python 3.14. Set
-`PYTHONWARNINGS=ignore::SyntaxWarning` to silence it.
 
 ## Rules
 
