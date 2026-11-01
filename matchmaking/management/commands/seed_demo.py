@@ -4,8 +4,8 @@ from matchmaking.models import Game, Queue
 
 # Game name -> list of (queue name, match format)
 DEMO_GAMES = {
-    "Tennis": [("Singles", "1,1"), ("Doubles", "2,2")],
-    "TestGame": [("Multiplayer", "1,1,1"), ("1v2", "1,2")],
+    "Tennis": [("Singles", [1, 1]), ("Doubles", [2, 2])],
+    "TestGame": [("Multiplayer", [1, 1, 1]), ("1v2", [1, 2])],
 }
 
 
@@ -20,6 +20,7 @@ class Command(BaseCommand):
                     game=game, queue_name=queue_name, defaults={"match_format": match_format}
                 )
                 if created:
-                    self.stdout.write(f"Created queue {game_name} {queue_name} ({match_format})")
+                    sizes = ",".join(str(size) for size in match_format)
+                    self.stdout.write(f"Created queue {game_name} {queue_name} ({sizes})")
 
         self.stdout.write(self.style.SUCCESS("Demo data is ready"))

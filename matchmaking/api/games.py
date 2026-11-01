@@ -9,7 +9,6 @@ from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
 
-from matchmaking.api.common import team_sizes
 from matchmaking.api.errors import error_responses
 from matchmaking.models import Game, Queue, Rating
 from matchmaking.ratings import display_rating, is_provisional
@@ -56,7 +55,7 @@ def queue_out(queue: Queue) -> dict:
         "id": queue.pk,
         "name": queue.queue_name,
         "icon": QUEUE_ICONS.get((queue.game_id, queue.pk)),
-        "team_sizes": team_sizes(queue.match_format),
+        "team_sizes": queue.match_format,
     }
 
 

@@ -20,7 +20,7 @@ class ApiViewsTests(TestCase):
         self.client.login(username="testuser", password="Test-password-1")
         self.game = Game.objects.create(game_name="testgame")
         self.queue = Queue.objects.create(
-            queue_name="testqueue", game=self.game, match_format="1,1"
+            queue_name="testqueue", game=self.game, match_format=[1, 1]
         )
 
     def assertNotQueueing(self, res):
@@ -64,8 +64,8 @@ class OldMatchTestCase(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.singles = make_queue("Tennis", "Singles", "1,1")
-        cls.doubles = make_queue("Tennis", "Doubles", "2,2")
+        cls.singles = make_queue("Tennis", "Singles", [1, 1])
+        cls.doubles = make_queue("Tennis", "Doubles", [2, 2])
         cls.alice, cls.bob = make_user("alice"), make_user("bob")
         cls.carol, cls.dave = make_user("carol"), make_user("dave")
         cls.eve = make_user("eve")  # in no match

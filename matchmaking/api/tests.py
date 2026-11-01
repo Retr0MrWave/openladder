@@ -21,7 +21,6 @@ from matchmaking.api.common import (
     match_status,
     paginate,
     queue_ref,
-    team_sizes,
     user_ref,
 )
 from matchmaking.api.errors import (
@@ -429,14 +428,9 @@ class PaginateTests(TestCase):
 
 
 class CommonTests(TestCase):
-    def test_team_sizes(self):
-        self.assertEqual(team_sizes("1,1"), [1, 1])
-        self.assertEqual(team_sizes("1,2"), [1, 2])
-        self.assertEqual(team_sizes("1,1,1"), [1, 1, 1])
-
     def test_refs(self):
         user = make_user("alice")
-        queue = make_queue("Tennis", "Doubles", "2,2")
+        queue = make_queue("Tennis", "Doubles", [2, 2])
         self.assertEqual(user_ref(user), {"id": user.pk, "username": "alice"})
         self.assertEqual(
             queue_ref(queue),
@@ -486,7 +480,7 @@ class TestingHelperTests(TestCase):
 
     def test_make_match(self):
         alice, bob, carol = make_user("alice"), make_user("bob"), make_user("carol")
-        queue = make_queue("TestGame", "1v2", "1,2")
+        queue = make_queue("TestGame", "1v2", [1, 2])
         Rating.objects.create(user=alice, game=queue.game, mu=30.0, sigma=5.0)
         created_at = timezone.now() - timedelta(hours=1)
 

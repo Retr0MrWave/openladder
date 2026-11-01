@@ -20,9 +20,9 @@ def at(minutes: float) -> datetime:
 class RecomputeRatingsTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.singles = make_queue("Tennis", "Singles", "1,1")
-        cls.one_two = make_queue("Tennis", "1v2", "1,2")
-        cls.chess = make_queue("Chess", "Blitz", "1,1")
+        cls.singles = make_queue("Tennis", "Singles", [1, 1])
+        cls.one_two = make_queue("Tennis", "1v2", [1, 2])
+        cls.chess = make_queue("Chess", "Blitz", [1, 1])
         cls.alice, cls.bob = make_user("alice"), make_user("bob")
         cls.carol, cls.dave = make_user("carol"), make_user("dave")
 
@@ -159,16 +159,16 @@ class RecomputeRatingsTests(TestCase):
 
     def test_handicaps(self):
         FormatHandicap.objects.create(
-            game=self.singles.game, team_sizes="1,2", team_size=1, mu=12.0, sigma=3.0
+            game=self.singles.game, team_sizes=[1, 2], team_size=1, mu=12.0, sigma=3.0
         )
         unused = FormatHandicap.objects.create(
-            game=self.singles.game, team_sizes="1,3", team_size=1, mu=12.0, sigma=3.0
+            game=self.singles.game, team_sizes=[1, 3], team_size=1, mu=12.0, sigma=3.0
         )
         self.concluded(self.one_two, [[self.dave], [self.alice, self.bob]], [6, 3], created=1)
 
         self.recompute()
 
-        handicap = FormatHandicap.objects.get(team_sizes="1,2")
+        handicap = FormatHandicap.objects.get(team_sizes=[1, 2])
         self.assertAlmostEqual(handicap.mu, 3.160235, places=6)
         self.assertAlmostEqual(handicap.sigma, 8.236054, places=6)
         unused.refresh_from_db()

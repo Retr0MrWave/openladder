@@ -2,15 +2,14 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+from matchmaking.validators import validate_match_format
+
 # This file is a data dictionary that django uses to create the SQL database
 
 
 class Game(models.Model):
     game_id = models.AutoField(primary_key=True)
     game_name = models.CharField(max_length=15)
-    field1_name = models.CharField(max_length=15, blank=True)
-    field2_name = models.CharField(max_length=15, blank=True)
-    field3_name = models.CharField(max_length=15, blank=True)
     lower_score_wins = models.BooleanField(
         default=False, help_text="Whether the lowest score wins a match, as in golf."
     )
@@ -38,7 +37,7 @@ class Rating(models.Model):
 class FormatHandicap(models.Model):
     """
     How much stronger or weaker the smaller teams of an uneven format are than
-    the sum of their players' skills, e.g. the single player in "1,2".
+    the sum of their players' skills, e.g. the single player in a [1, 2] format.
 
     It is rated like a pseudo-player who plays for every team of `team_size`
     in a match with these team sizes, so the ratings learn the handicap from
@@ -47,8 +46,8 @@ class FormatHandicap(models.Model):
 
     handicap_id = models.AutoField(primary_key=True)
     game = models.ForeignKey(Game, on_delete=models.CASCADE)
-    # The format's team sizes from the smallest, e.g. "1,2"
-    team_sizes = models.CharField(max_length=15)
+    # The format's team sizes from the smallest, e.g. [1, 2]
+    team_sizes = models.JSONField()
     # The size of the teams it plays for: one smaller than the format's largest
     team_size = models.PositiveIntegerField()
     mu = models.FloatField()
@@ -69,7 +68,10 @@ class Queue(models.Model):
     queue_id = models.AutoField(primary_key=True)
     game = models.ForeignKey(Game, on_delete=models.CASCADE)
     queue_name = models.CharField(max_length=15)
-    match_format = models.CharField(max_length=15)
+    match_format = models.JSONField(
+        validators=[validate_match_format],
+        help_text="Each team's size, e.g. [2, 2] for two teams of two.",
+    )
 
     def __str__(self):
         return f"{self.game.game_name} {self.queue_name}"
@@ -101,9 +103,6 @@ class Score(models.Model):
     sigma_before = models.FloatField(blank=True, null=True)
     sigma_after = models.FloatField(blank=True, null=True)
     score_confirmed = models.BooleanField(default=False)
-    stat1 = models.FloatField(blank=True, null=True)
-    stat2 = models.FloatField(blank=True, null=True)
-    stat3 = models.FloatField(blank=True, null=True)
 
     class Meta:
         constraints = [

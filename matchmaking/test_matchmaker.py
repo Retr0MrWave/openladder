@@ -4,6 +4,7 @@ from math import factorial, prod
 from unittest import mock
 
 import schedule
+from django.core.exceptions import ValidationError
 from django.db import DatabaseError
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
@@ -28,7 +29,7 @@ from matchmaking.matchmaker import (
     tick,
     update_ratings,
 )
-from matchmaking.models import FormatHandicap, Match, Rating, Score, Ticket
+from matchmaking.models import FormatHandicap, Match, Queue, Rating, Score, Ticket
 from matchmaking.ratings import DEFAULT_MU, DEFAULT_SIGMA
 
 NEW = (DEFAULT_MU, DEFAULT_SIGMA)
@@ -151,9 +152,9 @@ class RateTests(ExpectedValuesTestCase):
 
 class HandicapSizeTests(SimpleTestCase):
     def test_format_key(self):
-        self.assertEqual(format_key([2, 1]), "1,2")
-        self.assertEqual(format_key([1, 2]), "1,2")
-        self.assertEqual(format_key([3, 1, 2]), "1,2,3")
+        self.assertEqual(format_key([2, 1]), [1, 2])
+        self.assertEqual(format_key([1, 2]), [1, 2])
+        self.assertEqual(format_key((3, 1, 2)), [1, 2, 3])
 
     def test_handicapped_sizes(self):
         self.assertEqual(handicapped_sizes([1, 1]), [])
@@ -363,13 +364,13 @@ class TickTests(TestCase):
         self.assertEqual(Ticket.objects.count(), 2)
 
     def test_uses_the_learned_handicap(self):
-        queue = make_queue("Tennis", "One against two", "2,1")
+        queue = make_queue("Tennis", "One against two", [2, 1])
         players = [make_user(name) for name in ("alice", "bob", "carol")]
         self.queue_up(queue, *players)
         self.assertEqual(tick(), [])
 
         FormatHandicap.objects.create(
-            game=queue.game, team_sizes="1,2", team_size=1, mu=25.0, sigma=0.1
+            game=queue.game, team_sizes=[1, 2], team_size=1, mu=25.0, sigma=0.1
         )
         [match] = tick()
         self.assertEqual(
@@ -418,7 +419,7 @@ class TickTests(TestCase):
 
     def test_ticket_moved_to_another_queue_isnt_matched(self):
         singles = make_queue()
-        doubles = make_queue("Tennis", "Doubles", "2,2")
+        doubles = make_queue("Tennis", "Doubles", [2, 2])
         alice, bob = make_user("alice"), make_user("bob")
         self.queue_up(singles, alice, bob)
         bob_queued_at = Ticket.objects.get(user=bob).timestamp
@@ -440,7 +441,7 @@ class TickTests(TestCase):
 
     def test_ticket_moved_with_the_same_joined_at_time_isnt_matched(self):
         singles = make_queue()
-        doubles = make_queue("Tennis", "Doubles", "2,2")
+        doubles = make_queue("Tennis", "Doubles", [2, 2])
         alice, bob = make_user("alice"), make_user("bob")
         self.queue_up(singles, alice, bob)
 
@@ -521,10 +522,28 @@ class TickTests(TestCase):
             [match] = tick()
 
         [record] = logs.records
-        self.assertIsInstance(record.exc_info[1], ValueError)
+        self.assertIsInstance(record.exc_info[1], ValidationError)
         self.assertEqual(match.queue, queue)
         self.assertEqual({score.user for score in Score.objects.filter(match=match)}, {alice, bob})
         self.assertEqual(set(Ticket.objects.values_list("user", flat=True)), {carol.pk, dave.pk})
+
+    def test_invalid_format_isnt_matched(self):
+        # Saved without validation, say from the shell. A queue with one team
+        # would otherwise start a match without opponents.
+        for i, match_format in enumerate([[2], [2, 0], [], "1,1", {"teams": [1, 1]}]):
+            with self.subTest(match_format=match_format):
+                queue = make_queue("Tennis", f"Broken {i}", [1, 1])
+                Queue.objects.filter(pk=queue.pk).update(match_format=match_format)
+                self.queue_up(queue, make_user(f"alice{i}"), make_user(f"bob{i}"))
+
+                with self.assertLogs("matchmaking.matchmaker", "ERROR") as logs:
+                    self.assertEqual(tick(), [])
+
+                [record] = logs.records
+                self.assertIsInstance(record.exc_info[1], ValidationError)
+                self.assertNothingStarted()
+            # Even if the subtest failed, so it doesn't fail the next ones
+            queue.delete()
 
 
 class RunScheduleTests(TestCase):
@@ -588,7 +607,7 @@ class UpdateRatingsTests(TestCase):
     def test_three_teams(self):
         # #17
         players = [make_user(name) for name in ("alice", "bob", "carol")]
-        queue = make_queue("TestGame", "Multiplayer", "1,1,1")
+        queue = make_queue("TestGame", "Multiplayer", [1, 1, 1])
         match = make_match(queue, [[player] for player in players], scores=[10, 5, 7])
         update_ratings(match)
         self.assertStored(
@@ -598,7 +617,7 @@ class UpdateRatingsTests(TestCase):
 
     def test_lower_score_wins(self):
         alice, bob = make_user("alice"), make_user("bob")
-        queue = make_queue("Golf", "Singles", "1,1")
+        queue = make_queue("Golf", "Singles", [1, 1])
         queue.game.lower_score_wins = True
         queue.game.save()
         match = make_match(queue, [[alice], [bob]], scores=[72, 68])
@@ -621,14 +640,14 @@ class UpdateRatingsTests(TestCase):
 
     def test_uneven_teams(self):
         dave, alice, bob = make_user("dave"), make_user("alice"), make_user("bob")
-        queue = make_queue("TestGame", "1v2", "1,2")
+        queue = make_queue("TestGame", "1v2", [1, 2])
         match = make_match(queue, [[dave], [alice, bob]], scores=[6, 3])
         update_ratings(match)
         self.assertStored(match, [[(28.160235, 8.236054)], [(21.839765, 8.236054)] * 2])
 
         handicap = FormatHandicap.objects.get()
         self.assertEqual(
-            (handicap.game, handicap.team_sizes, handicap.team_size), (queue.game, "1,2", 1)
+            (handicap.game, handicap.team_sizes, handicap.team_size), (queue.game, [1, 2], 1)
         )
         self.assertAlmostEqual(handicap.mu, 3.160235, places=6)
         self.assertAlmostEqual(handicap.sigma, 8.236054, places=6)
@@ -637,8 +656,8 @@ class UpdateRatingsTests(TestCase):
         # The second match starts from the handicap that the first one left,
         # in either team order, but another format or game has its own
         users = [make_user(name) for name in ("alice", "bob", "carol")]
-        one_two = make_queue("TestGame", "1v2", "1,2")
-        two_one = make_queue("TestGame", "2v1", "2,1")
+        one_two = make_queue("TestGame", "1v2", [1, 2])
+        two_one = make_queue("TestGame", "2v1", [2, 1])
         update_ratings(make_match(one_two, [users[:1], users[1:]], scores=[6, 3]))
         after_one = FormatHandicap.objects.get()
         update_ratings(make_match(two_one, [users[1:], users[:1]], scores=[3, 6]))
@@ -646,14 +665,14 @@ class UpdateRatingsTests(TestCase):
         self.assertGreater(after_two.mu, after_one.mu)
         self.assertLess(after_two.sigma, after_one.sigma)
 
-        other_game = make_queue("Tennis", "1v2", "1,2")
+        other_game = make_queue("Tennis", "1v2", [1, 2])
         update_ratings(make_match(other_game, [users[:1], users[1:]], scores=[6, 3]))
-        one_three = make_queue("TestGame", "1v3", "1,3")
+        one_three = make_queue("TestGame", "1v3", [1, 3])
         dave = make_user("dave")
         update_ratings(make_match(one_three, [users[:1], [*users[1:], dave]], scores=[6, 3]))
         self.assertEqual(
             sorted(
                 FormatHandicap.objects.values_list("game__game_name", "team_sizes", "team_size")
             ),
-            [("Tennis", "1,2", 1), ("TestGame", "1,2", 1), ("TestGame", "1,3", 1)],
+            [("Tennis", [1, 2], 1), ("TestGame", [1, 2], 1), ("TestGame", [1, 3], 1)],
         )

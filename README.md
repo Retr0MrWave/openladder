@@ -67,8 +67,9 @@ the site. Log in with the superuser you created to add or edit games, queues
 and matches, or to give other users staff access.
 
 A queue's **match format** is a comma-separated list of team sizes, for
-example `1,1` for 1v1 or `2,2` for 2v2. Turn on a game's **lower score wins**
-for games like golf.
+example `1,1` for 1v1 or `2,2` for 2v2. It needs at least two teams, each of
+at least one player. Turn on a game's **lower score wins** for games like
+golf.
 
 ### Recomputing ratings
 

@@ -23,6 +23,7 @@ from openskill.models import PlackettLuce
 
 from matchmaking.models import FormatHandicap, Game, Match, Queue, Rating, Score, Ticket
 from matchmaking.ratings import DEFAULT_MU, DEFAULT_SIGMA
+from matchmaking.validators import validate_match_format
 
 logger = logging.getLogger(__name__)
 
@@ -49,19 +50,9 @@ class Player:
     queued_at: datetime
 
 
-# Split the format string from db into an array of team sizes
-def split_format(match_format):
-    num_players_per_match = 0
-    team_sizes = []
-    for p in match_format.split(","):
-        num_players_per_match += int(p)
-        team_sizes.append(int(p))
-    return num_players_per_match, team_sizes
-
-
-def format_key(team_sizes: Sequence[int]) -> str:
-    """`FormatHandicap.team_sizes` for a format: its team sizes from the smallest, e.g. "1,2"."""
-    return ",".join(str(size) for size in sorted(team_sizes))
+def format_key(team_sizes: Sequence[int]) -> list[int]:
+    """`FormatHandicap.team_sizes` for a format: its team sizes from the smallest, e.g. [1, 2]."""
+    return sorted(team_sizes)
 
 
 def handicapped_sizes(team_sizes: Sequence[int]) -> list[int]:
@@ -302,8 +293,12 @@ def match_queue(queue: Queue) -> Match | None:
     locked because its player is joining, switching or leaving waits for the
     next tick. On SQLite, which has no row locks, the transaction holds the
     database's write lock instead.
+
+    Raises `ValidationError` if the queue's format is invalid, which only
+    happens if it was saved without validation.
     """
-    num_players_per_match, team_sizes = split_format(queue.match_format)
+    validate_match_format(queue.match_format)
+    team_sizes = queue.match_format
     with transaction.atomic():
         now = datetime.now(UTC)
         tickets = list(
@@ -312,7 +307,7 @@ def match_queue(queue: Queue) -> Match | None:
             .select_related("user")
             .order_by("pk")
         )
-        if len(tickets) < num_players_per_match:
+        if len(tickets) < sum(team_sizes):
             return None
 
         teams = find_match(
