@@ -325,8 +325,11 @@ def match_queue(queue: Queue) -> Match | None:
             return None
 
         # The lock keeps the tickets as they were read, but don't rely on it
-        # alone: a player must never land in a match they have left. The
-        # savepoint undoes these writes, and only these, if a ticket changed.
+        # alone: a player must never land in a match they have left. If a
+        # ticket changed, the savepoint undoes these writes and only these.
+        # Nothing is written before them, so in production that is the same
+        # as rolling back the whole transaction; the tests need the savepoint
+        # because they make the racing change inside this transaction.
         with transaction.atomic():
             if not delete_tickets(queue, teams):
                 logger.info("Queue %s: a matched ticket changed; trying again next tick", queue.pk)
@@ -341,10 +344,17 @@ def tick() -> list[Match]:
     """
     Start a match in each queue that has one ready (see `match_queue()`).
     The matchmaker runs it every 2 seconds. Returns the new matches.
+
+    A queue that fails, say because its format is invalid, is logged and
+    skipped, so that it doesn't keep the queues after it from matching.
     """
     new_matches = []
-    for queue in Queue.objects.select_related("game"):
-        match = match_queue(queue)
+    for queue in Queue.objects.select_related("game").order_by("pk"):
+        try:
+            match = match_queue(queue)
+        except Exception:
+            logger.exception("Matching queue %s failed", queue.pk)
+            continue
         if match is not None:
             new_matches.append(match)
     return new_matches
@@ -357,9 +367,9 @@ def run_schedule(
 ) -> None:
     """
     Run the scheduled jobs that are due every `interval` seconds, until
-    `stop` is set. A job that fails, say a tick that finds the database
-    locked, is logged and runs again on the next pass: one failed tick must
-    not stop matchmaking for everyone.
+    `stop` is set. A job that fails, say a tick that can't list the queues
+    because the database is locked, is logged and runs again on the next
+    pass: one failed tick must not stop matchmaking for everyone.
     """
     while not stop.is_set():
         try:

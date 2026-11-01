@@ -487,7 +487,7 @@ class TickTests(TestCase):
         self.assertEqual({score.user for score in Score.objects.filter(match=match)}, {alice, bob})
         self.assertFalse(Ticket.objects.exists())
 
-    def test_failed_tick_changes_nothing(self):
+    def test_failed_match_changes_nothing(self):
         queue = make_queue()
         alice, bob = make_user("alice"), make_user("bob")
         self.queue_up(queue, alice, bob)
@@ -497,40 +497,64 @@ class TickTests(TestCase):
             mock.patch.object(
                 matchmaker, "create_scores", side_effect=DatabaseError("database is locked")
             ),
-            self.assertRaises(DatabaseError),
+            self.assertLogs("matchmaking.matchmaker", "ERROR") as logs,
         ):
-            tick()
+            self.assertEqual(tick(), [])
 
+        [record] = logs.records
+        self.assertIsInstance(record.exc_info[1], DatabaseError)
         self.assertNothingStarted()
         self.assertEqual(Ticket.objects.count(), 2)
 
         [match] = tick()
         self.assertEqual({score.user for score in Score.objects.filter(match=match)}, {alice, bob})
 
+    def test_failing_queue_doesnt_stop_the_others(self):
+        # Created first, so the tick tries it first
+        broken = make_queue("Tennis", "Doubles", "2v2")
+        queue = make_queue()
+        alice, bob, carol, dave = (make_user(name) for name in ("alice", "bob", "carol", "dave"))
+        self.queue_up(broken, carol, dave)
+        self.queue_up(queue, alice, bob)
+
+        with self.assertLogs("matchmaking.matchmaker", "ERROR") as logs:
+            [match] = tick()
+
+        [record] = logs.records
+        self.assertIsInstance(record.exc_info[1], ValueError)
+        self.assertEqual(match.queue, queue)
+        self.assertEqual({score.user for score in Score.objects.filter(match=match)}, {alice, bob})
+        self.assertEqual(set(Ticket.objects.values_list("user", flat=True)), {carol.pk, dave.pk})
+
 
 class RunScheduleTests(TestCase):
     def test_failed_tick_doesnt_stop_the_next_ones(self):
         queue = make_queue()
-        alice, bob = make_user("alice"), make_user("bob")
-        for user in (alice, bob):
-            Ticket.objects.create(user=user, queue=queue)
-        scheduler = schedule.Scheduler()
-        scheduler.every(0.001).seconds.do(tick)
+        for name in ("alice", "bob"):
+            Ticket.objects.create(user=make_user(name), queue=queue)
         stop = threading.Event()
-        failures = [DatabaseError("database is locked")]
+        runs = []
 
-        def fail_once(*args):
-            if failures:
-                raise failures.pop()
+        def tick_failing_once():
+            runs.append(None)
+            if len(runs) == 1:
+                raise DatabaseError("database is locked")
             stop.set()
-            return find_match(*args)
+            return tick()
 
-        with (
-            mock.patch.object(matchmaker, "find_match", side_effect=fail_once),
-            self.assertLogs("matchmaking.matchmaker", "ERROR") as logs,
-        ):
-            run_schedule(stop, interval=0, scheduler=scheduler)
+        scheduler = schedule.Scheduler()
+        scheduler.every(0.001).seconds.do(tick_failing_once)
+        # Give up after a while, so that a job that never runs again fails
+        # the test instead of hanging it
+        deadline = threading.Timer(5, stop.set)
+        deadline.start()
+        try:
+            with self.assertLogs("matchmaking.matchmaker", "ERROR") as logs:
+                run_schedule(stop, interval=0.001, scheduler=scheduler)
+        finally:
+            deadline.cancel()
 
+        self.assertEqual(len(runs), 2)
         [record] = logs.records
         self.assertIsInstance(record.exc_info[1], DatabaseError)
         self.assertEqual(Match.objects.count(), 1)
