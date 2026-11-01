@@ -13,8 +13,8 @@ dependencies = [
     "django>=6.1,<6.2",
     "django-environ>=0.14.0",
     "django-ninja>=1.7.1",
+    "openskill==6.2.0",
     "schedule>=1.2.2",
-    "trueskill>=0.4.5",
 ]
 
 [tool.uv]
@@ -40,7 +40,6 @@ ignore = ["E501"]
 
 # Existing violations, to be fixed as these files are rewritten. Don't add new entries.
 [tool.ruff.lint.per-file-ignores]
-"matchmaking/admin.py" = ["F403", "F405"]
 "matchmaking/api_views.py" = ["B904", "F403", "F405", "SIM105"]
 "matchmaking/models.py" = ["DJ001", "DJ012"]
 "matchmaking/tests.py" = ["E402"]

@@ -1,20 +1,47 @@
+"""
+The matchmaker, which groups queueing players into fair matches, and the
+rating updates after a match. docs/ratings.md explains the rating model.
+
+A skill is stored as `mu`, the most likely skill, and `sigma`, how uncertain
+it is. This module passes them around as `(mu, sigma)` pairs, and only
+`rate()` and `fairness()` use the rating library.
+"""
+
+import math
 import threading
 import time
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from itertools import combinations, groupby
 
 import schedule
-import trueskill
+from openskill.models import PlackettLuce
 
-from matchmaking.models import Match, Queue, Rating, Score, Ticket
+from matchmaking.models import FormatHandicap, Game, Match, Queue, Rating, Score, Ticket
+from matchmaking.ratings import DEFAULT_MU, DEFAULT_SIGMA
 
 MAX_WAIT_TIME = timedelta(minutes=1)
 KEEP_ALIVE_TIME = timedelta(seconds=30)
 
+# The rating model: Weng-Lin's Plackett-Luce model, from openskill. Set every
+# option here, never per call: some options passed to `rate()` change the
+# model for good, and others are ignored.
+MODEL = PlackettLuce(mu=DEFAULT_MU, sigma=DEFAULT_SIGMA, margin=0.0)
 
+# A new handicap: no advantage either way, and as uncertain as a new player
+HANDICAP_MU = 0.0
+HANDICAP_SIGMA = DEFAULT_SIGMA
+
+# A skill as (mu, sigma)
+type Skill = tuple[float, float]
+
+
+@dataclass
 class Player:
-    def __init__(self, user: Ticket.user, rating: trueskill.Rating):
-        self.user = user
-        self.rating = rating
+    user: object
+    skill: Skill
+    queued_at: datetime
 
 
 # Split the format string from db into an array of team sizes
@@ -27,51 +54,199 @@ def split_format(match_format):
     return num_players_per_match, team_sizes
 
 
-# Get ratings for all players from the db and turn it into a TrueSkill object
-def get_ratings(tickets):
-    players = []
-    for ticket in tickets:
-        mu = Rating.objects.get(user=ticket.user, game=ticket.queue.game).mu
-        sigma = Rating.objects.get(user=ticket.user, game=ticket.queue.game).sigma
-        players.append(Player(user=ticket.user, rating=trueskill.Rating(mu, sigma)))
-    return players
+def format_key(team_sizes: Sequence[int]) -> str:
+    """`FormatHandicap.team_sizes` for a format: its team sizes from the smallest, e.g. "1,2"."""
+    return ",".join(str(size) for size in sorted(team_sizes))
 
 
-# Sort players in a "fair" order, meaning first comes the lowest rated player, then the highest, then the second lowest,
-# then the second highest, etc.
-def fair_sort(players):
-    players.sort(key=lambda player: player.rating.mu)
-    _len = len(players)
-    new_players = []
-    for i in range(_len // 2):
-        new_players.append(players[i])
-        new_players.append(players[_len - i - 1])
-    if _len % 2 != 0:
-        new_players.append(players[_len // 2])
-    return new_players
+def handicapped_sizes(team_sizes: Sequence[int]) -> list[int]:
+    """The team sizes that play with a handicap: those smaller than the largest team."""
+    return sorted({size for size in team_sizes if size < max(team_sizes)})
 
 
-# Split players into arrays representing teams
-def split_into_teams(arr, team_sizes):
-    teams = []
-    current_index = 0
-    for team_size in team_sizes:
-        teams.append(arr[current_index : current_index + team_size])
-        current_index += team_size
-    return teams
+def _model_teams(teams: Sequence[Sequence[Skill]], handicaps: Mapping[int, Skill]) -> list[list]:
+    """
+    `teams` as the rating library's teams. A team whose size has a handicap
+    gets it as an extra, last player. Every team gets its own copy.
+    """
+    model_teams = []
+    for team in teams:
+        players = [MODEL.rating(mu, sigma) for mu, sigma in team]
+        if len(team) in handicaps:
+            players.append(MODEL.rating(*handicaps[len(team)]))
+        model_teams.append(players)
+    return model_teams
 
 
-# Check if enough the player has spent enough time in the queue to settle for a match of this quality
-# This is done so that a player that has just joined a queue can wait a bit in case a better quality match is found
-# instead of immediately putting them into a bad one
-def enough_time_passed(players, quality):
-    for player in players:
-        player_timestamp = Ticket.objects.get(user=player.user).timestamp
-        now = datetime.now(UTC)
+def _combine_copies(handicap: Skill, copies: Sequence[Skill]) -> Skill:
+    """
+    A handicap's new skill after a match in which it played for several
+    teams, from each team's copy of it.
 
-        if (now - player_timestamp) / MAX_WAIT_TIME < 1 - quality:
-            return False
-    return True
+    The model updates each copy as if it were a separate player, from that
+    team's part of the result. Like the evidence from separate matches, the
+    changes add up: the mu changes are summed, and so are the shares of the
+    variance that each copy lost.
+    """
+    if len(copies) == 1:
+        return copies[0]
+    mu, sigma = handicap
+    # Before rating, the model adds tau to every sigma, so the copies' new
+    # sigmas are relative to that
+    variance = sigma**2 + MODEL.tau**2
+    new_mu = mu + sum(copy_mu - mu for copy_mu, _ in copies)
+    kept = 1 - sum(1 - copy_sigma**2 / variance for _, copy_sigma in copies)
+    return new_mu, math.sqrt(variance * max(kept, MODEL.kappa))
+
+
+def rate(
+    teams: Sequence[Sequence[Skill]],
+    scores: Sequence[int],
+    *,
+    lower_score_wins: bool = False,
+    handicaps: Mapping[int, Skill] | None = None,
+) -> tuple[list[list[Skill]], dict[int, Skill]]:
+    """
+    The new skills after a match between `teams` with these `scores`, one per
+    team. A higher score wins, or a lower one if `lower_score_wins`, and equal
+    scores are a tie.
+
+    `handicaps` are the format's handicaps by team size (see
+    `FormatHandicap`), which play for every team of that size. Returns the
+    players' new skills, by team, and the handicaps' new skills, by team size.
+    """
+    handicaps = dict(handicaps or {})
+    rated = MODEL.rate(
+        _model_teams(teams, handicaps),
+        scores=[-score if lower_score_wins else score for score in scores],
+    )
+    new_teams = [
+        [(player.mu, player.sigma) for player in rated_team[: len(team)]]
+        for team, rated_team in zip(teams, rated, strict=True)
+    ]
+    new_handicaps = {}
+    for size, handicap in handicaps.items():
+        copies = [
+            (rated_team[size].mu, rated_team[size].sigma)
+            for team, rated_team in zip(teams, rated, strict=True)
+            if len(team) == size
+        ]
+        new_handicaps[size] = _combine_copies(handicap, copies) if copies else handicap
+    return new_teams, new_handicaps
+
+
+def fairness(
+    teams: Sequence[Sequence[Skill]], handicaps: Mapping[int, Skill] | None = None
+) -> float:
+    """
+    How fair a match between `teams` would be, from 0 to 1: the number of
+    teams times the weakest team's chance of winning. It is 1 when every team
+    is as likely to win, however uncertain the skills are.
+    """
+    return len(teams) * min(MODEL.predict_win(_model_teams(teams, handicaps or {})))
+
+
+def required_wait(match_fairness: float) -> timedelta:
+    """
+    How long every player of a match has to have queued before they settle
+    for a match this fair. A perfectly fair match starts at once, and any
+    match starts after `MAX_WAIT_TIME`.
+    """
+    return MAX_WAIT_TIME * (1 - match_fairness) ** 2
+
+
+def splits[T](players: Sequence[T], team_sizes: Sequence[int]) -> Iterator[list[list[T]]]:
+    """
+    Every way to split `players` into teams of `team_sizes`, in that order.
+    Teams of the same size are interchangeable, so each grouping is produced
+    once: of two teams of the same size, the earlier one has the earlier
+    first player.
+    """
+
+    def assign(remaining: tuple[int, ...], index: int, first: Mapping[int, int]):
+        if index == len(team_sizes):
+            yield []
+            return
+        size = team_sizes[index]
+        for team in combinations(remaining, size):
+            if team[0] <= first.get(size, -1):
+                continue
+            rest = tuple(player for player in remaining if player not in team)
+            for others in assign(rest, index + 1, {**first, size: team[0]}):
+                yield [list(team), *others]
+
+    for split in assign(tuple(range(len(players))), 0, {}):
+        yield [[players[i] for i in team] for team in split]
+
+
+def best_split(
+    players: Sequence[Player], team_sizes: Sequence[int], handicaps: Mapping[int, Skill]
+) -> tuple[list[list[Player]], float]:
+    """The fairest split of `players` into teams of `team_sizes`, and its fairness."""
+    best, best_fairness = [], -1.0
+    for teams in splits(players, team_sizes):
+        value = fairness([[player.skill for player in team] for team in teams], handicaps)
+        if value > best_fairness:
+            best, best_fairness = teams, value
+    return best, best_fairness
+
+
+def find_match(
+    players: Sequence[Player],
+    team_sizes: Sequence[int],
+    handicaps: Mapping[int, Skill],
+    now: datetime,
+) -> list[list[Player]] | None:
+    """
+    The fairest match among `players` that all of its players have waited long
+    enough for (see `required_wait()`), as teams in the format's order, or
+    None.
+
+    Players with similar skills make the fairest matches, so it sorts them by
+    mu and tries each run of consecutive players, split into teams in every
+    way.
+    """
+    players = sorted(players, key=lambda player: (player.skill[0], player.queued_at))
+    size = sum(team_sizes)
+    best, best_fairness = None, -1.0
+    for start in range(len(players) - size + 1):
+        teams, value = best_split(players[start : start + size], team_sizes, handicaps)
+        if value <= best_fairness:
+            continue
+        # Every other split of these players is less fair, so it needs a
+        # longer wait
+        if any(now - player.queued_at < required_wait(value) for team in teams for player in team):
+            continue
+        best, best_fairness = teams, value
+    return best
+
+
+def get_players(tickets: Sequence[Ticket], game: Game) -> list[Player]:
+    """The queueing players with their skills in `game`. Load the tickets' users."""
+    skills = {
+        rating.user_id: (rating.mu, rating.sigma)
+        for rating in Rating.objects.filter(game=game, user__in=[t.user_id for t in tickets])
+    }
+    return [
+        Player(
+            user=ticket.user,
+            skill=skills.get(ticket.user_id, (DEFAULT_MU, DEFAULT_SIGMA)),
+            queued_at=ticket.timestamp,
+        )
+        for ticket in tickets
+    ]
+
+
+def get_handicaps(game: Game, team_sizes: Sequence[int]) -> dict[int, Skill]:
+    """The current handicaps of a format, by team size; a new one for each that has none yet."""
+    stored = {
+        handicap.team_size: (handicap.mu, handicap.sigma)
+        for handicap in FormatHandicap.objects.filter(game=game, team_sizes=format_key(team_sizes))
+    }
+    return {
+        size: stored.get(size, (HANDICAP_MU, HANDICAP_SIGMA))
+        for size in handicapped_sizes(team_sizes)
+    }
 
 
 # Create Score objects for this match in the db
@@ -103,53 +278,35 @@ def delete_tickets(teams):
             Ticket.objects.get(user=player.user).delete()
 
 
-# This function runs every 2 seconds and tries to find the highest quality match in each queue
-# Then for this match it checks if all players are ok to settle for a match of this quality (see enough_time_passed)
-# And if they are - removes them from the queue and puts them in a match
+# This function runs every 2 seconds and tries to find the fairest match in each queue that its
+# players have waited long enough for (see find_match), then removes them from the queue and
+# puts them in a match
 def tick():
     new_matches = []
 
-    for queue in Queue.objects.all():
+    for queue in Queue.objects.select_related("game"):
+        now = datetime.now(UTC)
         tickets = Ticket.objects.filter(
-            queue=queue, upd_timestamp__gte=datetime.now(UTC) - KEEP_ALIVE_TIME
-        )
+            queue=queue, upd_timestamp__gte=now - KEEP_ALIVE_TIME
+        ).select_related("user")
 
-        num_players = len(tickets)
         num_players_per_match, team_sizes = split_format(queue.match_format)
-        # print(queue.queue_name, num_players, num_players_per_match)
-
-        if num_players < num_players_per_match:
+        if len(tickets) < num_players_per_match:
             continue
 
-        players = fair_sort(get_ratings(tickets))
-
-        # Array of ratings only needed for trueskill
-        ratings = [player.rating for player in players]
-
-        max_quality = -1
-        max_quality_match = []
-        for i in range(num_players - num_players_per_match + 1):
-            match = split_into_teams(ratings[i : i + num_players_per_match], team_sizes)
-
-            quality = trueskill.quality(match)
-            # print(quality)
-
-            if quality <= max_quality:
-                continue
-
-            if not enough_time_passed(players[i : i + num_players_per_match], quality):
-                continue
-
-            max_quality = quality
-            max_quality_match = split_into_teams(players[i : i + num_players_per_match], team_sizes)
-
-        if max_quality == -1:
+        teams = find_match(
+            get_players(tickets, queue.game),
+            team_sizes,
+            get_handicaps(queue.game, team_sizes),
+            now,
+        )
+        if teams is None:
             continue
 
-        match = Match(queue=queue, timestamp=datetime.now(UTC))
+        match = Match(queue=queue, timestamp=now)
         match.save()
-        create_scores(match, max_quality_match)
-        delete_tickets(max_quality_match)
+        create_scores(match, teams)
+        delete_tickets(teams)
 
         new_matches.append(match)
 
@@ -181,58 +338,63 @@ def run_continuously(interval=1):
     return cease_continuous_run
 
 
-# Get ratings of everyone in the team as an array
-def get_team_ratings_array(teams):
-    ratings = []
-    for team_num in teams:
-        r = []
-        for player in teams[team_num]:
-            r.append(player.rating)
-        ratings.append(r)
-    return ratings
+def update_ratings(match: Match) -> None:
+    """
+    Rate a match whose every score is reported: update its players' ratings
+    and its format's handicaps, and store each player's change on their
+    `Score`. Players without a rating start from a new one.
 
+    Call it once per match, inside the transaction that concludes it, after
+    locking the players' ratings. It locks the handicaps itself.
+    """
+    game = match.queue.game
+    scores = list(Score.objects.filter(match=match).order_by("team", "score_id"))
+    # A team's score is stored on each of its rows; the first one counts
+    teams = [list(rows) for _, rows in groupby(scores, key=lambda score: score.team)]
+    if any(team[0].score is None for team in teams):
+        raise ValueError(f"Match #{match.pk} has a team without a score")
 
-# Get ranks of each team in a match (for games with 2 teams this is just 0 for the winner and 1 for the loser
-# in multi team games it's what place the team got with the winner being 0th place, runner-up 1st and so on)
-def get_ranks(teams, scores):
-    res = []
-    for team_num in teams:
-        res.append(scores.get(user=teams[team_num][0].user).score)
-    ranks = [sorted(res).index(x) for x in res]
-    return ranks[::-1]
-
-
-# After a match has concluded, this function gathers participants ratings and updates them based on the matches result
-def update_ratings(match: Match):
-    scores = Score.objects.filter(match=match).order_by("team", "score_id")
-    teams = {}
+    ratings = {
+        rating.user_id: rating
+        for rating in Rating.objects.filter(game=game, user__in=[s.user_id for s in scores])
+    }
     for score in scores:
-        if score.team not in teams:
-            teams[score.team] = []
+        if score.user_id not in ratings:
+            ratings[score.user_id] = Rating.objects.create(
+                user_id=score.user_id, game=game, mu=DEFAULT_MU, sigma=DEFAULT_SIGMA
+            )
 
-        rating = Rating.objects.get(user=score.user, game=score.match.queue.game)
-        teams[score.team].append(
-            Player(user=score.user, rating=trueskill.Rating(mu=rating.mu, sigma=rating.sigma))
-        )
+    team_sizes = [len(team) for team in teams]
+    handicaps = {
+        size: FormatHandicap.objects.select_for_update().get_or_create(
+            game=game,
+            team_sizes=format_key(team_sizes),
+            team_size=size,
+            defaults={"mu": HANDICAP_MU, "sigma": HANDICAP_SIGMA},
+        )[0]
+        for size in handicapped_sizes(team_sizes)
+    }
 
-    ratings = get_team_ratings_array(teams)
-    ranks = get_ranks(teams, scores)
+    new_teams, new_handicaps = rate(
+        [[(ratings[s.user_id].mu, ratings[s.user_id].sigma) for s in team] for team in teams],
+        [team[0].score for team in teams],
+        lower_score_wins=game.lower_score_wins,
+        handicaps={size: (handicap.mu, handicap.sigma) for size, handicap in handicaps.items()},
+    )
 
-    print(ratings, ranks)
-    new_ratings = trueskill.rate(ratings, ranks)
-
-    for i, new_ratings_team in enumerate(new_ratings):
-        for j, new_rating in enumerate(new_ratings_team):
-            user = teams[i][j].user
-            rating = Rating.objects.get(user=user, game=match.queue.game)
-            score = Score.objects.get(user=user, match=match)
-
-            score.rating_after = new_rating.mu
-            score.rating_delta = new_rating.mu - rating.mu
+    for team, new_skills in zip(teams, new_teams, strict=True):
+        for score, (mu, sigma) in zip(team, new_skills, strict=True):
+            rating = ratings[score.user_id]
+            score.rating_after = mu
+            score.rating_delta = mu - rating.mu
             score.sigma_before = rating.sigma
-            score.sigma_after = new_rating.sigma
-            score.save()
+            score.sigma_after = sigma
+            rating.mu, rating.sigma = mu, sigma
+    Score.objects.bulk_update(
+        scores, ["rating_after", "rating_delta", "sigma_before", "sigma_after"]
+    )
+    Rating.objects.bulk_update(list(ratings.values()), ["mu", "sigma"])
 
-            rating.mu = new_rating.mu
-            rating.sigma = new_rating.sigma
-            rating.save()
+    for size, handicap in handicaps.items():
+        handicap.mu, handicap.sigma = new_handicaps[size]
+    FormatHandicap.objects.bulk_update(list(handicaps.values()), ["mu", "sigma"])
