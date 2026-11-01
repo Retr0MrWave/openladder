@@ -142,7 +142,12 @@ Every 2 seconds the matchmaker looks at each queue's active players:
    the fairest one.
 
 The number of splits grows quickly with team size ("5,5" has 126, "11,11" has
-352,716), so very large formats would need a cheaper search.
+352,716), so very large formats would need a cheaper search. The search runs
+inside the transaction that starts the match, and on SQLite that transaction
+holds the database's write lock: every other write (joining a queue, a
+heartbeat, a score report) waits for it, and fails after 5 seconds. With 20
+players queueing, "5,5" takes tens of milliseconds, but "8,8" takes most of a
+second, and "11,11" with 22 players takes longer than those 5 seconds.
 
 ## Uneven teams: the handicap
 

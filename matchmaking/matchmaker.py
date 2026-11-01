@@ -7,6 +7,7 @@ it is. This module passes them around as `(mu, sigma)` pairs, and only
 `rate()` and `fairness()` use the rating library.
 """
 
+import logging
 import math
 import threading
 import time
@@ -16,10 +17,14 @@ from datetime import UTC, datetime, timedelta
 from itertools import combinations, groupby
 
 import schedule
+from django.db import transaction
+from django.db.models import Q
 from openskill.models import PlackettLuce
 
 from matchmaking.models import FormatHandicap, Game, Match, Queue, Rating, Score, Ticket
 from matchmaking.ratings import DEFAULT_MU, DEFAULT_SIGMA
+
+logger = logging.getLogger(__name__)
 
 MAX_WAIT_TIME = timedelta(minutes=1)
 KEEP_ALIVE_TIME = timedelta(seconds=30)
@@ -271,28 +276,44 @@ def create_scores(match, teams):
             score.save()
 
 
-# Remove players who found a match from the queue
-def delete_tickets(teams):
-    for team in teams:
-        for player in team:
-            Ticket.objects.get(user=player.user).delete()
+def delete_tickets(queue: Queue, teams: Sequence[Sequence[Player]]) -> bool:
+    """
+    Take the players in `teams` out of `queue`: delete each one's ticket if
+    it is still the one they were matched from, in `queue` with the same
+    joined-at time. Returns whether every ticket was; if not, the caller
+    rolls back.
+    """
+    players = [player for team in teams for player in team]
+    matched_tickets = Q()
+    for player in players:
+        matched_tickets |= Q(user=player.user, timestamp=player.queued_at)
+    deleted, _ = Ticket.objects.filter(matched_tickets, queue=queue).delete()
+    return deleted == len(players)
 
 
-# This function runs every 2 seconds and tries to find the fairest match in each queue that its
-# players have waited long enough for (see find_match), then removes them from the queue and
-# puts them in a match
-def tick():
-    new_matches = []
+def match_queue(queue: Queue) -> Match | None:
+    """
+    Start the fairest match in `queue` that its players have waited long
+    enough for (see `find_match()`), and take them out of the queue. Returns
+    the new match, or None.
 
-    for queue in Queue.objects.select_related("game"):
+    It all happens in one transaction that first locks the queue's active
+    tickets, as every writer locks tickets before matches. A ticket that is
+    locked because its player is joining, switching or leaving waits for the
+    next tick. On SQLite, which has no row locks, the transaction holds the
+    database's write lock instead.
+    """
+    num_players_per_match, team_sizes = split_format(queue.match_format)
+    with transaction.atomic():
         now = datetime.now(UTC)
-        tickets = Ticket.objects.filter(
-            queue=queue, upd_timestamp__gte=now - KEEP_ALIVE_TIME
-        ).select_related("user")
-
-        num_players_per_match, team_sizes = split_format(queue.match_format)
+        tickets = list(
+            Ticket.objects.select_for_update(skip_locked=True, of=("self",))
+            .filter(queue=queue, upd_timestamp__gte=now - KEEP_ALIVE_TIME)
+            .select_related("user")
+            .order_by("pk")
+        )
         if len(tickets) < num_players_per_match:
-            continue
+            return None
 
         teams = find_match(
             get_players(tickets, queue.game),
@@ -301,16 +322,61 @@ def tick():
             now,
         )
         if teams is None:
+            return None
+
+        # The lock keeps the tickets as they were read, but don't rely on it
+        # alone: a player must never land in a match they have left. If a
+        # ticket changed, the savepoint undoes these writes and only these.
+        # Nothing is written before them, so in production that is the same
+        # as rolling back the whole transaction; the tests need the savepoint
+        # because they make the racing change inside this transaction.
+        with transaction.atomic():
+            if not delete_tickets(queue, teams):
+                logger.info("Queue %s: a matched ticket changed; trying again next tick", queue.pk)
+                transaction.set_rollback(True)
+                return None
+            match = Match.objects.create(queue=queue, timestamp=now)
+            create_scores(match, teams)
+    return match
+
+
+def tick() -> list[Match]:
+    """
+    Start a match in each queue that has one ready (see `match_queue()`).
+    The matchmaker runs it every 2 seconds. Returns the new matches.
+
+    A queue that fails, say because its format is invalid, is logged and
+    skipped, so that it doesn't keep the queues after it from matching.
+    """
+    new_matches = []
+    for queue in Queue.objects.select_related("game").order_by("pk"):
+        try:
+            match = match_queue(queue)
+        except Exception:
+            logger.exception("Matching queue %s failed", queue.pk)
             continue
-
-        match = Match(queue=queue, timestamp=now)
-        match.save()
-        create_scores(match, teams)
-        delete_tickets(teams)
-
-        new_matches.append(match)
-
+        if match is not None:
+            new_matches.append(match)
     return new_matches
+
+
+def run_schedule(
+    stop: threading.Event,
+    interval: float = 1,
+    scheduler: schedule.Scheduler = schedule.default_scheduler,
+) -> None:
+    """
+    Run the scheduled jobs that are due every `interval` seconds, until
+    `stop` is set. A job that fails, say a tick that can't list the queues
+    because the database is locked, is logged and runs again on the next
+    pass: one failed tick must not stop matchmaking for everyone.
+    """
+    while not stop.is_set():
+        try:
+            scheduler.run_pending()
+        except Exception:
+            logger.exception("A matchmaker job failed")
+        time.sleep(interval)
 
 
 def run_continuously(interval=1):
@@ -325,16 +391,9 @@ def run_continuously(interval=1):
     at each interval but only once.
     """
     cease_continuous_run = threading.Event()
-
-    class ScheduleThread(threading.Thread):
-        @classmethod
-        def run(cls):
-            while not cease_continuous_run.is_set():
-                schedule.run_pending()
-                time.sleep(interval)
-
-    continuous_thread = ScheduleThread()
-    continuous_thread.start()
+    threading.Thread(
+        target=run_schedule, args=(cease_continuous_run, interval), name="matchmaker"
+    ).start()
     return cease_continuous_run
 
 

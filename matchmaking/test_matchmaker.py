@@ -1,12 +1,19 @@
+import threading
 from datetime import UTC, datetime, timedelta
 from math import factorial, prod
+from unittest import mock
 
+import schedule
+from django.db import DatabaseError
 from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
 
+from matchmaking import matchmaker
 from matchmaking.api.testing import make_match, make_queue, make_user
 from matchmaking.matchmaker import (
     HANDICAP_MU,
     HANDICAP_SIGMA,
+    KEEP_ALIVE_TIME,
     MAX_WAIT_TIME,
     MODEL,
     Player,
@@ -16,6 +23,7 @@ from matchmaking.matchmaker import (
     handicapped_sizes,
     rate,
     required_wait,
+    run_schedule,
     splits,
     tick,
     update_ratings,
@@ -367,6 +375,190 @@ class TickTests(TestCase):
         self.assertEqual(
             sorted(Score.objects.filter(match=match).values_list("team", flat=True)), [0, 0, 1]
         )
+
+    def test_stale_tickets_arent_matched(self):
+        queue = make_queue()
+        alice, bob, carol = make_user("alice"), make_user("bob"), make_user("carol")
+        self.queue_up(queue, alice, bob, carol)
+        Ticket.objects.filter(user=alice).update(
+            upd_timestamp=timezone.now() - KEEP_ALIVE_TIME - timedelta(seconds=1)
+        )
+
+        [match] = tick()
+
+        self.assertEqual({score.user for score in Score.objects.filter(match=match)}, {bob, carol})
+        self.assertEqual(list(Ticket.objects.values_list("user", flat=True)), [alice.pk])
+
+    def interrupt(self, change):
+        """
+        Run `change` whenever `tick()` has read a queue's tickets, before it
+        starts a match: a request racing the matchmaker.
+        """
+
+        def change_then_find_match(*args):
+            change()
+            return find_match(*args)
+
+        return mock.patch.object(matchmaker, "find_match", side_effect=change_then_find_match)
+
+    def assertNothingStarted(self):
+        self.assertFalse(Match.objects.exists())
+        self.assertFalse(Score.objects.exists())
+
+    def test_cancelled_ticket_isnt_matched(self):
+        queue = make_queue()
+        alice, bob = make_user("alice"), make_user("bob")
+        self.queue_up(queue, alice, bob)
+
+        with self.interrupt(lambda: Ticket.objects.filter(user=alice).delete()):
+            self.assertEqual(tick(), [])
+
+        self.assertNothingStarted()
+        self.assertEqual(list(Ticket.objects.values_list("user", flat=True)), [bob.pk])
+
+    def test_ticket_moved_to_another_queue_isnt_matched(self):
+        singles = make_queue()
+        doubles = make_queue("Tennis", "Doubles", "2,2")
+        alice, bob = make_user("alice"), make_user("bob")
+        self.queue_up(singles, alice, bob)
+        bob_queued_at = Ticket.objects.get(user=bob).timestamp
+        moved_at = timezone.now()
+
+        # What joining another queue does to a ticket
+        with self.interrupt(
+            lambda: Ticket.objects.filter(user=alice).update(
+                queue=doubles, timestamp=moved_at, upd_timestamp=moved_at
+            )
+        ):
+            self.assertEqual(tick(), [])
+
+        self.assertNothingStarted()
+        self.assertEqual(
+            set(Ticket.objects.values_list("user", "queue", "timestamp")),
+            {(alice.pk, doubles.pk, moved_at), (bob.pk, singles.pk, bob_queued_at)},
+        )
+
+    def test_ticket_moved_with_the_same_joined_at_time_isnt_matched(self):
+        singles = make_queue()
+        doubles = make_queue("Tennis", "Doubles", "2,2")
+        alice, bob = make_user("alice"), make_user("bob")
+        self.queue_up(singles, alice, bob)
+
+        with self.interrupt(lambda: Ticket.objects.filter(user=alice).update(queue=doubles)):
+            self.assertEqual(tick(), [])
+
+        self.assertNothingStarted()
+        self.assertEqual(
+            set(Ticket.objects.values_list("user", "queue")),
+            {(alice.pk, doubles.pk), (bob.pk, singles.pk)},
+        )
+
+    def test_ticket_that_rejoined_waits_for_the_next_tick(self):
+        queue = make_queue()
+        alice, bob = make_user("alice"), make_user("bob")
+        self.queue_up(queue, alice, bob)
+        rejoined_at = timezone.now()
+
+        # Leaving and joining the same queue again restarts the wait
+        with self.interrupt(
+            lambda: Ticket.objects.filter(user=alice).update(
+                timestamp=rejoined_at, upd_timestamp=rejoined_at
+            )
+        ):
+            self.assertEqual(tick(), [])
+
+        self.assertNothingStarted()
+        self.assertEqual(Ticket.objects.get(user=alice).timestamp, rejoined_at)
+        self.assertEqual(Ticket.objects.count(), 2)
+
+        [match] = tick()
+        self.assertEqual({score.user for score in Score.objects.filter(match=match)}, {alice, bob})
+        self.assertFalse(Ticket.objects.exists())
+
+    def test_other_tickets_can_change(self):
+        queue = make_queue()
+        alice, bob, carol = make_user("alice"), make_user("bob"), make_user("carol")
+        self.queue_up(queue, alice, bob, carol)
+        Rating.objects.filter(user=carol).update(mu=40.0)
+
+        with self.interrupt(lambda: Ticket.objects.filter(user=carol).delete()):
+            [match] = tick()
+
+        self.assertEqual({score.user for score in Score.objects.filter(match=match)}, {alice, bob})
+        self.assertFalse(Ticket.objects.exists())
+
+    def test_failed_match_changes_nothing(self):
+        queue = make_queue()
+        alice, bob = make_user("alice"), make_user("bob")
+        self.queue_up(queue, alice, bob)
+
+        # Fail after the tickets are deleted and the match is created
+        with (
+            mock.patch.object(
+                matchmaker, "create_scores", side_effect=DatabaseError("database is locked")
+            ),
+            self.assertLogs("matchmaking.matchmaker", "ERROR") as logs,
+        ):
+            self.assertEqual(tick(), [])
+
+        [record] = logs.records
+        self.assertIsInstance(record.exc_info[1], DatabaseError)
+        self.assertNothingStarted()
+        self.assertEqual(Ticket.objects.count(), 2)
+
+        [match] = tick()
+        self.assertEqual({score.user for score in Score.objects.filter(match=match)}, {alice, bob})
+
+    def test_failing_queue_doesnt_stop_the_others(self):
+        # Created first, so the tick tries it first
+        broken = make_queue("Tennis", "Doubles", "2v2")
+        queue = make_queue()
+        alice, bob, carol, dave = (make_user(name) for name in ("alice", "bob", "carol", "dave"))
+        self.queue_up(broken, carol, dave)
+        self.queue_up(queue, alice, bob)
+
+        with self.assertLogs("matchmaking.matchmaker", "ERROR") as logs:
+            [match] = tick()
+
+        [record] = logs.records
+        self.assertIsInstance(record.exc_info[1], ValueError)
+        self.assertEqual(match.queue, queue)
+        self.assertEqual({score.user for score in Score.objects.filter(match=match)}, {alice, bob})
+        self.assertEqual(set(Ticket.objects.values_list("user", flat=True)), {carol.pk, dave.pk})
+
+
+class RunScheduleTests(TestCase):
+    def test_failed_tick_doesnt_stop_the_next_ones(self):
+        queue = make_queue()
+        for name in ("alice", "bob"):
+            Ticket.objects.create(user=make_user(name), queue=queue)
+        stop = threading.Event()
+        runs = []
+
+        def tick_failing_once():
+            runs.append(None)
+            if len(runs) == 1:
+                raise DatabaseError("database is locked")
+            stop.set()
+            return tick()
+
+        scheduler = schedule.Scheduler()
+        scheduler.every(0.001).seconds.do(tick_failing_once)
+        # Give up after a while, so that a job that never runs again fails
+        # the test instead of hanging it
+        deadline = threading.Timer(5, stop.set)
+        deadline.start()
+        try:
+            with self.assertLogs("matchmaking.matchmaker", "ERROR") as logs:
+                run_schedule(stop, interval=0.001, scheduler=scheduler)
+        finally:
+            deadline.cancel()
+
+        self.assertEqual(len(runs), 2)
+        [record] = logs.records
+        self.assertIsInstance(record.exc_info[1], DatabaseError)
+        self.assertEqual(Match.objects.count(), 1)
+        self.assertFalse(Ticket.objects.exists())
 
 
 class UpdateRatingsTests(TestCase):
