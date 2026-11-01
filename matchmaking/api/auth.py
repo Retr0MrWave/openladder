@@ -10,13 +10,14 @@ on SQLite, an open transaction would block every other writer, including the
 matchmaker, until it ends.
 """
 
-from django.contrib.auth import authenticate, login, logout
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.contrib.auth.forms import UserCreationForm, UsernameField
 from django.db import IntegrityError, transaction
 from django.http import HttpRequest
 from django.middleware.csrf import get_token
 from ninja import Field, Router, Schema, Status
 from ninja.errors import ValidationError
+from pydantic import field_validator
 
 from matchmaking.api.common import user_ref
 from matchmaking.api.errors import ApiError, ErrorCode, error_responses, field_error
@@ -37,6 +38,12 @@ REGISTER_ERROR_LOCS = {
     "password2": REGISTER_PASSWORD_LOC,
 }
 
+# The old login form's username field. It strips surrounding whitespace and
+# applies NFKC normalisation, as registration does.
+LOGIN_USERNAME_FIELD = UsernameField(
+    max_length=get_user_model()._meta.get_field("username").max_length
+)
+
 
 class CsrfOut(Schema):
     csrf_token: str
@@ -45,6 +52,15 @@ class CsrfOut(Schema):
 class LoginIn(Schema):
     username: str = Field(min_length=1)
     password: str = Field(min_length=1)
+
+    @field_validator("username", mode="before")
+    @classmethod
+    def clean_username(cls, value):
+        # Before the length check, so a blank username counts as empty. Other
+        # types are left for the type check to reject.
+        if isinstance(value, str):
+            return LOGIN_USERNAME_FIELD.to_python(value)
+        return value
 
 
 class RegisterIn(Schema):
@@ -84,11 +100,15 @@ def get_csrf_token(request: HttpRequest):
 def log_in(request: HttpRequest, payload: LoginIn):
     """
     Log in, switching users if someone else is logged in. Usernames are
-    case-sensitive. A wrong username or password, or a deactivated account,
-    returns 400 `invalid_credentials`. The response sets new session and CSRF
-    cookies.
+    case-sensitive, and cleaned as at registration: surrounding whitespace is
+    ignored, and they are NFKC-normalised. A wrong username or password, or a
+    deactivated account, returns 400 `invalid_credentials`. The response sets
+    new session and CSRF cookies.
     """
-    user = authenticate(request, username=payload.username, password=payload.password)
+    # No username has a NUL character, and PostgreSQL refuses one in a query
+    user = None
+    if "\x00" not in payload.username:
+        user = authenticate(request, username=payload.username, password=payload.password)
     if user is None:
         raise ApiError(
             400, ErrorCode.invalid_credentials, "Your username and password didn't match."

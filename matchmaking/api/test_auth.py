@@ -4,6 +4,7 @@ from http import HTTPStatus
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.hashers import PBKDF2PasswordHasher
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection
@@ -165,8 +166,11 @@ class LoginTests(AuthTestCase):
         for username, password in [
             ("alice", "Wrong-password-1"),
             ("nobody", PASSWORD),
-            # Usernames are case-sensitive
+            # Usernames are case-sensitive, also after normalization
             ("Alice", PASSWORD),
+            ("Ａlice", PASSWORD),
+            # Passwords aren't stripped
+            ("alice", f" {PASSWORD} "),
             ("carol", PASSWORD),
         ]:
             with self.subTest(username=username, password=password):
@@ -175,6 +179,33 @@ class LoginTests(AuthTestCase):
                 self.assertEqual(response.json(), INVALID_CREDENTIALS)
                 self.assertNotIn("sessionid", response.cookies)
                 self.assert_logged_out()
+
+    def test_username_is_normalized(self):
+        # Like the old form and registration: surrounding whitespace is
+        # stripped, and NFKC normalization turns full-width letters into ASCII
+        # ones
+        for username in (" alice ", "\talice\n", "ａlice", " ａｌｉｃｅ"):
+            with self.subTest(username=username):
+                response = self.log_in(username, client=csrf_client())
+                self.assertEqual(response.status_code, HTTPStatus.OK)
+                self.assertEqual(response.json(), {"id": self.alice.pk, "username": "alice"})
+
+    def test_registered_username_logs_in(self):
+        # Whatever the account was registered with logs in to it
+        username = " ｃarol "
+        self.assertEqual(self.register(username, PASSWORD).status_code, HTTPStatus.CREATED)
+        self.post(LOGOUT_URL)
+        self.assertEqual(self.log_in(username).status_code, HTTPStatus.OK)
+        self.assert_logged_in_as(User.objects.get(username="carol"))
+
+    def test_null_character(self):
+        # No username has one, and PostgreSQL refuses it in a query, so the
+        # database isn't asked
+        for username in ("ali\x00ce", "\x00"):
+            with self.subTest(username=username), self.assertNumQueries(0):
+                response = self.log_in(username)
+            self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+            self.assertEqual(response.json(), INVALID_CREDENTIALS)
 
     def test_switches_user(self):
         client = csrf_client(self.bob)
@@ -202,6 +233,15 @@ class LoginTests(AuthTestCase):
                     (USERNAME_LOC, "String should have at least 1 character", "string_too_short"),
                     (PASSWORD_LOC, "String should have at least 1 character", "string_too_short"),
                 ],
+            ),
+            (
+                # Blank after stripping
+                {"username": " \t ", "password": PASSWORD},
+                [(USERNAME_LOC, "String should have at least 1 character", "string_too_short")],
+            ),
+            (
+                {"username": 1, "password": PASSWORD},
+                [(USERNAME_LOC, "Input should be a valid string", "string_type")],
             ),
             (
                 {"username": "alice", "password": 1},
@@ -409,14 +449,31 @@ class RegisterTests(AuthTestCase):
         self.assertEqual(response.status_code, HTTPStatus.CREATED)
 
     def test_username_taken_while_saving(self):
-        # Another request registered the same username after the form's check
+        # Another request registers the same username after the form's check
+        save = UserCreationForm.save
+
+        def register_carol_first(form, *args, **kwargs):
+            User.objects.create(username="carol")
+            return save(form, *args, **kwargs)
+
+        with mock.patch.object(UserCreationForm, "save", register_carol_first):
+            response = self.register("carol", "Strong-password-1")
+        self.assert_errors(
+            response, (USERNAME_LOC, "A user with that username already exists.", "unique")
+        )
+        self.assertNotIn("sessionid", response.cookies)
+        # Only the failed INSERT was rolled back, so the connection is still
+        # usable and the other request's account is kept
+        self.assertEqual(User.objects.filter(username="carol").count(), 1)
+        self.assert_logged_out()
+
+    def test_integrity_error_while_saving(self):
         with mock.patch.object(User, "save", side_effect=IntegrityError):
             response = self.register("carol", "Strong-password-1")
         self.assert_errors(
             response, (USERNAME_LOC, "A user with that username already exists.", "unique")
         )
         self.assertNotIn("sessionid", response.cookies)
-        # The database connection is still usable
         self.assertFalse(User.objects.filter(username="carol").exists())
         self.assert_logged_out()
 
