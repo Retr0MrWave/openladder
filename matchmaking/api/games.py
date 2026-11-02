@@ -1,7 +1,8 @@
 """
 Games and their queues, with the logged-in user's rating in each game.
 
-`icon` is a key that the SPA maps to its own bundled image, not a URL.
+`icon` is the row's icon key (`models.Icon`), which the SPA maps to its own
+bundled image, not a URL.
 """
 
 from django.db.models import OuterRef, Prefetch, QuerySet, Subquery
@@ -15,23 +16,18 @@ from matchmaking.ratings import display_rating, is_provisional
 
 router = Router(tags=["games"])
 
-# Icon keys by game id, and by (game id, queue id), as the old pages looked
-# them up. Games and queues will store their own keys (#22).
-GAME_ICONS = {1: "ping_pong"}
-QUEUE_ICONS = {(1, 1): "person", (1, 2): "group"}
-
 
 class QueueOut(Schema):
     id: int
     name: str
-    icon: str | None
+    icon: str | None  # null without one
     team_sizes: list[int]  # e.g. [2, 2] for two teams of two
 
 
 class GameOut(Schema):
     id: int
     name: str
-    icon: str | None
+    icon: str | None  # null without one
     my_rating: int | None  # the displayed rating; null if I have never queued for the game
     my_rating_provisional: bool | None  # null when my_rating is
     queues: list[QueueOut]  # ordered by id
@@ -54,7 +50,7 @@ def queue_out(queue: Queue) -> dict:
     return {
         "id": queue.pk,
         "name": queue.queue_name,
-        "icon": QUEUE_ICONS.get((queue.game_id, queue.pk)),
+        "icon": queue.icon or None,
         "team_sizes": queue.match_format,
     }
 
@@ -65,7 +61,7 @@ def game_out(game: Game) -> dict:
     return {
         "id": game.pk,
         "name": game.game_name,
-        "icon": GAME_ICONS.get(game.pk),
+        "icon": game.icon or None,
         "my_rating": display_rating(game.my_mu, game.my_sigma) if has_rating else None,
         "my_rating_provisional": is_provisional(game.my_sigma) if has_rating else None,
         "queues": [queue_out(queue) for queue in game.queue_set.all()],

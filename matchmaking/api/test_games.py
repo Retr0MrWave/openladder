@@ -4,7 +4,7 @@ from django.test import TestCase
 
 from matchmaking.api import api
 from matchmaking.api.testing import csrf_client, make_user
-from matchmaking.models import Game, Queue, Rating
+from matchmaking.models import Game, Icon, Queue, Rating
 from matchmaking.ratings import DEFAULT_MU, DEFAULT_SIGMA
 
 UNAUTHORIZED = {"code": "unauthorized", "detail": "Unauthorized"}
@@ -18,13 +18,12 @@ MIDDLEWARE_QUERIES = 2
 class GamesTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
-        # The ids the old icon lookup knows: game 1 and its queues 1 and 2
-        cls.tennis = Game.objects.create(game_id=1, game_name="Tennis")
+        cls.tennis = Game.objects.create(game_id=1, game_name="Tennis", icon=Icon.PING_PONG)
         cls.singles = Queue.objects.create(
-            queue_id=1, game=cls.tennis, queue_name="Singles", match_format=[1, 1]
+            queue_id=1, game=cls.tennis, queue_name="Singles", match_format=[1, 1], icon=Icon.PERSON
         )
         cls.doubles = Queue.objects.create(
-            queue_id=2, game=cls.tennis, queue_name="Doubles", match_format=[2, 2]
+            queue_id=2, game=cls.tennis, queue_name="Doubles", match_format=[2, 2], icon=Icon.GROUP
         )
         cls.chess = Game.objects.create(game_id=2, game_name="Chess")
         cls.blitz = Queue.objects.create(
@@ -106,6 +105,32 @@ class ListGamesTests(GamesTestCase):
         # 1500 + 24 * (30 - 3 * 3) = 2004
         self.assertEqual(
             ratings, [("Tennis", 1500, True), ("Chess", 2004, False), ("Croquet", None, None)]
+        )
+
+    def test_icons_are_the_rows_keys(self):
+        # Not tied to ids, as the old lookup was
+        Game.objects.filter(pk=self.tennis.pk).update(icon="")
+        Game.objects.filter(pk=self.chess.pk).update(icon=Icon.PING_PONG)
+        Queue.objects.filter(pk=self.singles.pk).update(icon=Icon.GROUP)
+        Queue.objects.filter(pk=self.blitz.pk).update(icon=Icon.PERSON)
+
+        response = self.client.get("/api/v1/games")
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        icons = [
+            (
+                game["name"],
+                game["icon"],
+                [(queue["name"], queue["icon"]) for queue in game["queues"]],
+            )
+            for game in response.json()
+        ]
+        self.assertEqual(
+            icons,
+            [
+                ("Tennis", None, [("Singles", "group"), ("Doubles", "group")]),
+                ("Chess", "ping_pong", [("Threes", None), ("Blitz", "person")]),
+                ("Croquet", None, []),
+            ],
         )
 
     def test_no_games(self):

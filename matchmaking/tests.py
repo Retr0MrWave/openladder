@@ -3,12 +3,14 @@ from http import HTTPStatus
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.contrib.staticfiles import finders
 from django.test import Client, TestCase
 from django.utils import timezone
 
 from matchmaking import matchmaker
+from matchmaking import utility as util
 from matchmaking.api.testing import make_match, make_queue, make_user
-from matchmaking.models import Game, Match, Queue, Rating, Score
+from matchmaking.models import Game, Icon, Match, Queue, Rating, Score
 from matchmaking.ratings import DEFAULT_MU, DEFAULT_SIGMA
 
 User = get_user_model()
@@ -416,3 +418,52 @@ class OldConfirmTests(OldMatchTestCase):
             [(score, confirmed) for _, _, _, score, confirmed in self.stored(match)],
             [(None, False)] * 2,
         )
+
+
+PING_PONG_IMAGE = "/static/img/Utility/white/ping_pong_white.png"
+PERSON_IMAGE = "/static/img/Utility/white/person_white.svg"
+GROUP_IMAGE = "/static/img/Utility/white/group_white.svg"
+
+
+class OldIconTests(TestCase):
+    """The old pages show the image for each game's and queue's icon key."""
+
+    def test_get_icon(self):
+        for row, expected in [
+            (Game(icon=Icon.PING_PONG), (True, PING_PONG_IMAGE)),
+            (Queue(icon=Icon.PERSON), (True, PERSON_IMAGE)),
+            (Queue(icon=Icon.GROUP), (True, GROUP_IMAGE)),
+            (Game(), (False, "")),
+            (Queue(), (False, "")),
+            # A key that is no longer a choice shows nothing rather than failing
+            (Game(icon="golf"), (False, "")),
+        ]:
+            with self.subTest(row=type(row).__name__, icon=row.icon):
+                self.assertEqual(util.get_icon(row), expected)
+
+    def test_every_key_has_an_image(self):
+        for icon in Icon:
+            with self.subTest(icon=icon):
+                self.assertIsNotNone(finders.find(util.ICON_IMAGES[icon]))
+
+    def test_pages(self):
+        user = make_user("alice")
+        self.client.force_login(user)
+        tennis = Game.objects.create(game_name="Tennis", icon=Icon.PING_PONG)
+        Queue.objects.create(
+            game=tennis, queue_name="Singles", match_format=[1, 1], icon=Icon.PERSON
+        )
+        Queue.objects.create(game=tennis, queue_name="Doubles", match_format=[2, 2])
+        Game.objects.create(game_name="Chess")
+
+        # Chess and Doubles have no icon
+        for url in ("/matchmaking/games/", "/stats/"):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertContains(response, "Chess")
+                self.assertContains(response, f'<img src="{PING_PONG_IMAGE}"', count=1)
+
+        response = self.client.get(f"/matchmaking/{tennis.pk}/")
+        self.assertContains(response, "Doubles")
+        self.assertContains(response, f'<img src="{PERSON_IMAGE}"', count=1)
+        self.assertNotContains(response, GROUP_IMAGE)

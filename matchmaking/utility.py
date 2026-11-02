@@ -7,7 +7,7 @@ from django.conf import settings
 from django.core import serializers
 from django.templatetags.static import static
 
-from matchmaking.models import *
+from matchmaking.models import Game, Icon, Match, Queue, Score, Ticket
 
 
 def not_in(key_list, dictionary):
@@ -24,20 +24,20 @@ class QueueingStatus(enum.Enum):
     CANCELED = "canceled"
 
 
-# Function returns the path to the icon for a certain game or queue
-def get_icon(game_id, queue_id: int = -1) -> tuple:
-    lookup = {
-        1: {
-            -1: static("img/Utility/white/ping_pong_white.png"),  # icon of the game itself
-            1: static("img/Utility/white/person_white.svg"),
-            2: static("img/Utility/white/group_white.svg"),
-        }
-    }
-    if game_id not in lookup:
+# The old pages' image for each icon key, as a static path
+ICON_IMAGES = {
+    Icon.PING_PONG: "img/Utility/white/ping_pong_white.png",
+    Icon.PERSON: "img/Utility/white/person_white.svg",
+    Icon.GROUP: "img/Utility/white/group_white.svg",
+}
+
+
+def get_icon(item: Game | Queue) -> tuple[bool, str]:
+    """Whether a game or queue has an icon, and its image's URL ("" without one)."""
+    path = ICON_IMAGES.get(item.icon)
+    if path is None:
         return False, ""
-    if queue_id not in lookup[game_id]:
-        return False, ""
-    return True, lookup[game_id][queue_id]
+    return True, static(path)
 
 
 class ListItem:

@@ -84,3 +84,58 @@ class MatchFormatMigrationTests(MigrationTestCase):
         queues.update(match_format="2,2")
         queues = self.migrate(self.after).get_model(APP, "Queue").objects
         self.assertEqual(queues.get().match_format, [2, 2])
+
+
+class IconMigrationTests(MigrationTestCase):
+    before = "0017_game_icon_queue_icon"
+    after = "0018_icons_from_ids"
+
+    def test_keeps_the_old_icons(self):
+        apps = self.migrate(self.before)
+        games = apps.get_model(APP, "Game").objects
+        tennis = games.create(game_id=1, game_name="Tennis")
+        chess = games.create(game_id=2, game_name="Chess")
+        queues = apps.get_model(APP, "Queue").objects
+        for queue_id, game, name in [
+            (1, tennis, "Singles"),
+            (2, tennis, "Doubles"),
+            (3, tennis, "Triples"),
+            (4, chess, "Blitz"),
+        ]:
+            queues.create(queue_id=queue_id, game=game, queue_name=name, match_format=[1, 1])
+
+        apps = self.migrate(self.after)
+        games = apps.get_model(APP, "Game").objects
+        self.assertEqual(
+            dict(games.values_list("game_name", "icon")), {"Tennis": "ping_pong", "Chess": ""}
+        )
+        queues = apps.get_model(APP, "Queue").objects
+        self.assertEqual(
+            dict(queues.values_list("queue_name", "icon")),
+            {"Singles": "person", "Doubles": "group", "Triples": "", "Blitz": ""},
+        )
+
+        # Backwards, the icons stay until their columns go
+        games = self.migrate(self.before).get_model(APP, "Game").objects
+        self.assertEqual(games.get(game_id=1).icon, "ping_pong")
+
+    def test_only_rows_the_old_lookup_knew(self):
+        apps = self.migrate(self.before)
+        games = apps.get_model(APP, "Game").objects
+        # Already given an icon in the admin: kept
+        tennis = games.create(game_id=1, game_name="Tennis", icon="group")
+        chess = games.create(game_id=2, game_name="Chess")
+        queues = apps.get_model(APP, "Queue").objects
+        # The old lookup only knew queues 1 and 2 of game 1
+        queues.create(queue_id=1, game=chess, queue_name="Blitz", match_format=[1, 1])
+        queues.create(queue_id=2, game=tennis, queue_name="Doubles", match_format=[2, 2])
+
+        apps = self.migrate(self.after)
+        games = apps.get_model(APP, "Game").objects
+        self.assertEqual(
+            dict(games.values_list("game_name", "icon")), {"Tennis": "group", "Chess": ""}
+        )
+        queues = apps.get_model(APP, "Queue").objects
+        self.assertEqual(
+            dict(queues.values_list("queue_name", "icon")), {"Blitz": "", "Doubles": "group"}
+        )

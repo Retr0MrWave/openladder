@@ -49,7 +49,7 @@ def list_games(request):
     games = list(Game.objects.all())
     games_list = []
     for game in games:
-        has_icon, icon_url = util.get_icon(game.game_id)
+        has_icon, icon_url = util.get_icon(game)
         game_item = ListItem(
             f"/matchmaking/{game.game_id}/",
             game.game_id,
@@ -68,7 +68,7 @@ def list_queues(request, game_id):
     queues = list(Queue.objects.filter(game_id=game_id))
     queue_list = []
     for queue in queues:
-        has_icon, icon_url = util.get_icon(queue.game_id, queue.queue_id)
+        has_icon, icon_url = util.get_icon(queue)
 
         queue_item = ListItem(
             f"/matchmaking/{queue.game_id}/{queue.queue_id}/",
@@ -115,7 +115,7 @@ def stats_home(request):
     games = list(Game.objects.all())
     games_list = []
     for game in games:
-        has_icon, icon_url = util.get_icon(game.game_id)
+        has_icon, icon_url = util.get_icon(game)
         game_item = ListItem(
             f"/stats/{game.game_id}/",
             game.game_id,

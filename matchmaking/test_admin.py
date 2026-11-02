@@ -125,6 +125,40 @@ class AdminTests(TestCase):
         self.game.refresh_from_db()
         self.assertTrue(self.game.lower_score_wins)
 
+    def test_icons_are_editable(self):
+        for url, data, row in [
+            (f"/admin/matchmaking/game/{self.game.pk}/change/", {"game_name": "Golf"}, self.game),
+            (
+                f"/admin/matchmaking/queue/{self.queue.pk}/change/",
+                {"game": self.game.pk, "queue_name": "1v2", "match_format": "1,2"},
+                self.queue,
+            ),
+        ]:
+            with self.subTest(model=type(row).__name__):
+                response = self.client.get(url)
+                self.assertContains(response, '<select name="icon"')
+                self.assertContains(response, '<option value="ping_pong">Ping pong</option>')
+
+                response = self.client.post(url, {**data, "icon": "group"})
+                self.assertEqual(response.status_code, HTTPStatus.FOUND)
+                row.refresh_from_db()
+                self.assertEqual(row.icon, "group")
+
+                # It can be removed again
+                response = self.client.post(url, {**data, "icon": ""})
+                self.assertEqual(response.status_code, HTTPStatus.FOUND)
+                row.refresh_from_db()
+                self.assertEqual(row.icon, "")
+
+    def test_unknown_icon(self):
+        url = f"/admin/matchmaking/game/{self.game.pk}/change/"
+        response = self.client.post(url, {"game_name": "Golf", "icon": "golf"})
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        self.assertEqual(
+            response.context["adminform"].form.errors,
+            {"icon": ["Select a valid choice. golf is not one of the available choices."]},
+        )
+
     def test_handicaps_are_read_only(self):
         response = self.client.get("/admin/matchmaking/formathandicap/")
         self.assertContains(response, "[1, 2]")

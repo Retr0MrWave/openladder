@@ -7,12 +7,25 @@ from matchmaking.validators import validate_match_format
 # This file is a data dictionary that django uses to create the SQL database
 
 
+class Icon(models.TextChoices):
+    """
+    The icons a game or queue can show. The API gives the key, and each UI maps
+    it to its own image: frontend/src/lib/ui/icons.ts in the SPA, and
+    `utility.ICON_IMAGES` on the old pages. A new key needs an image in both.
+    """
+
+    PING_PONG = "ping_pong", "Ping pong"
+    PERSON = "person", "Person"
+    GROUP = "group", "Group"
+
+
 class Game(models.Model):
     game_id = models.AutoField(primary_key=True)
     game_name = models.CharField(max_length=15)
     lower_score_wins = models.BooleanField(
         default=False, help_text="Whether the lowest score wins a match, as in golf."
     )
+    icon = models.CharField(max_length=20, choices=Icon, blank=True)
 
     def __str__(self):
         return self.game_name
@@ -71,6 +84,12 @@ class Queue(models.Model):
     match_format = models.JSONField(
         validators=[validate_match_format],
         help_text="Each team's size, e.g. [2, 2] for two teams of two.",
+    )
+    icon = models.CharField(
+        max_length=20,
+        choices=Icon,
+        blank=True,
+        help_text="Usually a person for one-player teams, a group otherwise.",
     )
 
     def __str__(self):
