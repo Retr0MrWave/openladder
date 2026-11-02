@@ -3,7 +3,7 @@ from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
 from matchmaking.api.testing import make_queue, make_user
-from matchmaking.models import Game, Queue, Ticket
+from matchmaking.models import Game, Icon, Queue, Ticket
 from matchmaking.validators import validate_match_format
 
 VALID_FORMATS = [[1, 1], [2, 2], [1, 2], [1, 1, 1], [3, 2, 1]]
@@ -62,6 +62,38 @@ class QueueTests(TestCase):
         self.assertEqual(Queue.objects.get(pk=queue.pk).match_format, [2, 2])
         self.assertTrue(Queue.objects.filter(match_format=[2, 2]).exists())
         self.assertFalse(Queue.objects.filter(match_format=[1, 1]).exists())
+
+
+class IconTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.game = Game.objects.create(game_name="Tennis")
+
+    def rows(self, icon):
+        return [
+            Game(game_name="Tennis", icon=icon),
+            Queue(game=self.game, queue_name="Doubles", match_format=[2, 2], icon=icon),
+        ]
+
+    def test_keys(self):
+        self.assertEqual(Icon.values, ["ping_pong", "person", "group"])
+
+    def test_valid(self):
+        for icon in [*Icon.values, ""]:
+            for row in self.rows(icon):
+                with self.subTest(row=type(row).__name__, icon=icon):
+                    row.full_clean()
+
+    def test_no_icon_by_default(self):
+        self.assertEqual(Game().icon, "")
+        self.assertEqual(Queue().icon, "")
+
+    def test_unknown_key(self):
+        for row in self.rows("tennis"):
+            with self.subTest(row=type(row).__name__), self.assertRaises(ValidationError) as caught:
+                row.full_clean()
+            [error] = caught.exception.error_dict["icon"]
+            self.assertEqual(error.code, "invalid_choice")
 
 
 class TicketTests(TestCase):
