@@ -1,0 +1,2 @@
+web: uv run manage.py runserver
+matchmaker: uv run manage.py run_matchmaker

@@ -9,14 +9,11 @@ it is. This module passes them around as `(mu, sigma)` pairs, and only
 
 import logging
 import math
-import threading
-import time
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from itertools import combinations, groupby
 
-import schedule
 from django.db import transaction
 from django.db.models import Q
 from openskill.models import PlackettLuce
@@ -29,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 MAX_WAIT_TIME = timedelta(minutes=1)
 KEEP_ALIVE_TIME = timedelta(seconds=30)
+TICKET_EXPIRY = timedelta(hours=24)
 
 # The rating model: Weng-Lin's Plackett-Luce model, from openskill. Set every
 # option here, never per call: some options passed to `rate()` change the
@@ -364,7 +362,8 @@ def match_queue(queue: Queue) -> Match | None:
 def tick() -> list[Match]:
     """
     Start a match in each queue that has one ready (see `match_queue()`).
-    The matchmaker runs it every 2 seconds. Returns the new matches.
+    `manage.py run_matchmaker` runs it every 2 seconds. Returns the new
+    matches.
 
     A queue that fails, say because its format is invalid, is logged and
     skipped, so that it doesn't keep the queues after it from matching.
@@ -381,41 +380,14 @@ def tick() -> list[Match]:
     return new_matches
 
 
-def run_schedule(
-    stop: threading.Event,
-    interval: float = 1,
-    scheduler: schedule.Scheduler = schedule.default_scheduler,
-) -> None:
+def expire_tickets() -> int:
     """
-    Run the scheduled jobs that are due every `interval` seconds, until
-    `stop` is set. A job that fails, say a tick that can't list the queues
-    because the database is locked, is logged and runs again on the next
-    pass: one failed tick must not stop matchmaking for everyone.
+    Delete the tickets without a heartbeat for `TICKET_EXPIRY`: searches
+    abandoned so long ago that they would otherwise stay paused for good.
+    Returns how many there were.
     """
-    while not stop.is_set():
-        try:
-            scheduler.run_pending()
-        except Exception:
-            logger.exception("A matchmaker job failed")
-        time.sleep(interval)
-
-
-def run_continuously(interval=1):
-    """Continuously run, while executing pending jobs at each
-    elapsed time interval.
-    @return cease_continuous_run: threading. Event which can
-    be set to cease continuous run. Please note that it is
-    *intended behavior that run_continuously() does not run
-    missed jobs*. For example, if you've registered a job that
-    should run every minute and you set a continuous run
-    interval of one hour then your job won't be run 60 times
-    at each interval but only once.
-    """
-    cease_continuous_run = threading.Event()
-    threading.Thread(
-        target=run_schedule, args=(cease_continuous_run, interval), name="matchmaker"
-    ).start()
-    return cease_continuous_run
+    deleted, _ = Ticket.objects.filter(upd_timestamp__lt=datetime.now(UTC) - TICKET_EXPIRY).delete()
+    return deleted
 
 
 def update_ratings(match: Match) -> None:
