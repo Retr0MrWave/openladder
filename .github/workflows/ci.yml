@@ -51,6 +51,7 @@ jobs:
         with:
           node-version: 24
       - run: pnpm install --frozen-lockfile
+      - run: pnpm api:check
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm lint
       - run: pnpm check

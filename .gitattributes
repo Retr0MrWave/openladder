@@ -9,3 +9,6 @@
 *.woff binary
 *.woff2 binary
 *.sqlite3 binary
+
+# Written by `pnpm --dir frontend api:gen`: collapsed in GitHub diffs
+frontend/src/lib/api/generated/** linguist-generated=true
