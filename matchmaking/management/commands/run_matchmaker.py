@@ -59,8 +59,12 @@ class Command(BaseCommand):
         # holds the Event's lock, and Event.set() would then wait for that
         # lock for ever. SimpleQueue.put() is safe to call at any moment.
         stop = SimpleQueue()
+
+        def request_stop(signum, frame):
+            stop.put(signum)
+
         handlers = {
-            signum: signal.signal(signum, lambda signum, frame: stop.put(signum))
+            signum: signal.signal(signum, request_stop)
             for signum in (signal.SIGINT, signal.SIGTERM)
         }
         self.report(f"Matchmaker started: a tick every {interval} seconds")

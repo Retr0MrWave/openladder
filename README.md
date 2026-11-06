@@ -31,17 +31,18 @@ installs the right Python version and all dependencies for you.
 ```sh
 git clone https://github.com/Retr0MrWave/openladder.git
 cd openladder
-cp .env.example .env              # local development settings
-uv run manage.py migrate          # create the SQLite database
-uv run manage.py seed_demo        # add some demo games and queues
-uv run manage.py createsuperuser  # create an admin account
-uv run manage.py runserver_custom # start the matchmaker and the web server
+cp .env.example .env                 # local development settings
+uv run manage.py migrate             # create the SQLite database
+uv run manage.py seed_demo           # add some demo games and queues
+uv run manage.py createsuperuser     # create an admin account
+uv run honcho -f Procfile.dev start  # start the web server and the matchmaker
 ```
 
-Then open <http://127.0.0.1:8000>.
+Then open <http://127.0.0.1:8000>. Press Ctrl+C to stop both.
 
-`runserver_custom` starts the matchmaker alongside Django's development
-server. With plain `runserver` you can browse the site, but no matches will be
+[honcho](https://honcho.readthedocs.io/) runs the two processes listed in
+[`Procfile.dev`](Procfile.dev): Django's development server and the matchmaker.
+With the web server alone you can browse the site, but no matches will be
 made.
 
 ### Playing a test match
@@ -70,6 +71,23 @@ A queue's **match format** is a comma-separated list of team sizes, for
 example `1,1` for 1v1 or `2,2` for 2v2. It needs at least two teams, each of
 at least one player. Turn on a game's **lower score wins** for games like
 golf.
+
+### Running the matchmaker
+
+The matchmaker is a process of its own, whichever web server you use. Run
+exactly one:
+
+```sh
+uv run manage.py run_matchmaker               # a tick every 2 seconds
+uv run manage.py run_matchmaker --interval 5  # or every 5
+```
+
+Each tick starts the matches that are ready and deletes tickets that have had
+no heartbeat for 24 hours. It stops after the current tick on SIGINT or
+SIGTERM. A failed tick is logged and the next one runs as usual, but after 30
+failures in a row it exits with an error, so run it under something that
+restarts it. `--health-file PATH` touches a file after every tick, failed or
+not, for a healthcheck to watch.
 
 ### Recomputing ratings
 
@@ -102,7 +120,7 @@ pnpm dev                                            # http://localhost:5173
 ```
 
 The dev server forwards `/api`, `/admin` and `/static` to Django on port 8000,
-so keep `runserver_custom` running alongside it. Until the app has its own
+so keep honcho running alongside it. Until the app has its own
 login page, log in on the Django site at <http://localhost:8000>. Browsers
 share cookies between ports on the same host name, so the session carries over
 to the dev server.
