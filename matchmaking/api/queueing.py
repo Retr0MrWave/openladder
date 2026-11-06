@@ -6,7 +6,8 @@ Searching means having a ticket. A ticket is active while heartbeats keep
 arriving at least every `KEEP_ALIVE_TIME`, and only active tickets can be
 matched. A ticket without recent heartbeats is paused: it stays until the user
 resumes the search (joining the queue again, which restarts the wait) or stops
-it. A heartbeat never resumes a paused search.
+it, or until the matchmaker expires it after `TICKET_EXPIRY`. A heartbeat never
+resumes a paused search.
 
 Every endpoint returns the same `MatchmakingStatusOut`, so the client can
 update its state from any response.

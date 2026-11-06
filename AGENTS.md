@@ -15,7 +15,7 @@ rating code may do.
 - `matchmaking/`: the main app
   - `models.py`: games, queues, tickets (players queueing), matches,
     scores, ratings, format handicaps
-  - `matchmaker.py`: matchmaking loop (fairness, team forming) and rating
+  - `matchmaker.py`: matchmaking ticks (fairness, team forming) and rating
     updates with openskill; the model's options are set once, on `MODEL`
   - `ratings.py`: the only place that turns `mu`/`sigma` into displayed
     ratings and deltas, rating order and the provisional rule
@@ -30,7 +30,7 @@ rating code may do.
   - `api_views.py` / `api_urls.py`: old JSON endpoints used by the page scripts
   - `static/js/matchmaking/`: jQuery frontend code (`static/*/libs/` is
     vendored, so never edit it)
-  - `management/commands/`: `runserver_custom` (dev server + matchmaker),
+  - `management/commands/`: `run_matchmaker` (the matchmaker's own process),
     `seed_demo`, `recompute_ratings` (replays the match history)
 - `frontend/`: the new SvelteKit SPA (TypeScript, Tailwind), built with
   `adapter-static`. Config is in `vite.config.ts`; there is no
@@ -48,7 +48,7 @@ Always run Python through uv:
 cp .env.example .env                          # once, for local settings
 uv run manage.py migrate
 uv run manage.py seed_demo
-uv run manage.py runserver_custom             # dev server + matchmaker
+uv run honcho -f Procfile.dev start           # dev server + matchmaker
 uv run pytest                                 # tests
 uv run ruff check . && uv run ruff format .   # lint + format
 uv run manage.py makemigrations --check --dry-run

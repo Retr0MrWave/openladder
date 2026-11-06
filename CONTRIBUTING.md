@@ -15,6 +15,11 @@ uv run pre-commit install
 The hooks run ruff and a few file checks on every commit. CI runs the same
 checks plus the test suite on every pull request.
 
+The web server and the matchmaker are separate processes.
+`uv run honcho -f Procfile.dev start` runs both. The web server reloads when
+the code changes, but the matchmaker doesn't, so restart honcho after changing
+it.
+
 ## Making a change
 
 1. **Find or open an issue.** Work is tracked in GitHub issues and on the

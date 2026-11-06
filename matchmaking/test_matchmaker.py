@@ -1,9 +1,7 @@
-import threading
 from datetime import UTC, datetime, timedelta
 from math import factorial, prod
 from unittest import mock
 
-import schedule
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError, connection
 from django.test import SimpleTestCase, TestCase
@@ -18,8 +16,10 @@ from matchmaking.matchmaker import (
     KEEP_ALIVE_TIME,
     MAX_WAIT_TIME,
     MODEL,
+    TICKET_EXPIRY,
     Player,
     create_scores,
+    expire_tickets,
     fairness,
     find_match,
     format_key,
@@ -27,7 +27,6 @@ from matchmaking.matchmaker import (
     lock_handicaps,
     rate,
     required_wait,
-    run_schedule,
     splits,
     tick,
     update_ratings,
@@ -624,38 +623,23 @@ class TickTests(TestCase):
             queue.delete()
 
 
-class RunScheduleTests(TestCase):
-    def test_failed_tick_doesnt_stop_the_next_ones(self):
+class ExpireTicketsTests(TestCase):
+    def test_deletes_tickets_without_a_heartbeat_for_too_long(self):
         queue = make_queue()
-        for name in ("alice", "bob"):
-            Ticket.objects.create(user=make_user(name), queue=queue)
-        stop = threading.Event()
-        runs = []
+        now = timezone.now()
+        abandoned = make_user("alice")
+        paused = make_user("bob")
+        active = make_user("carol")
+        for user, since_heartbeat in (
+            (abandoned, TICKET_EXPIRY + timedelta(minutes=1)),
+            (paused, TICKET_EXPIRY - timedelta(minutes=1)),
+            (active, timedelta(0)),
+        ):
+            Ticket.objects.create(user=user, queue=queue, upd_timestamp=now - since_heartbeat)
 
-        def tick_failing_once():
-            runs.append(None)
-            if len(runs) == 1:
-                raise DatabaseError("database is locked")
-            stop.set()
-            return tick()
+        self.assertEqual(expire_tickets(), 1)
 
-        scheduler = schedule.Scheduler()
-        scheduler.every(0.001).seconds.do(tick_failing_once)
-        # Give up after a while, so that a job that never runs again fails
-        # the test instead of hanging it
-        deadline = threading.Timer(5, stop.set)
-        deadline.start()
-        try:
-            with self.assertLogs("matchmaking.matchmaker", "ERROR") as logs:
-                run_schedule(stop, interval=0.001, scheduler=scheduler)
-        finally:
-            deadline.cancel()
-
-        self.assertEqual(len(runs), 2)
-        [record] = logs.records
-        self.assertIsInstance(record.exc_info[1], DatabaseError)
-        self.assertEqual(Match.objects.count(), 1)
-        self.assertFalse(Ticket.objects.exists())
+        self.assertEqual(set(Ticket.objects.values_list("user", flat=True)), {paused.pk, active.pk})
 
 
 class UpdateRatingsTests(TestCase):

@@ -4,7 +4,7 @@ import { playwright } from '@vitest/browser-playwright';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 
-// The Django dev server (`uv run manage.py runserver_custom`)
+// The Django dev server (`uv run honcho -f Procfile.dev start`)
 const django = 'http://127.0.0.1:8000';
 
 export default defineConfig({
