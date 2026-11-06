@@ -63,16 +63,14 @@ class Command(BaseCommand):
         def request_stop(signum, frame):
             stop.put(signum)
 
-        handlers = {
-            signum: signal.signal(signum, request_stop)
-            for signum in (signal.SIGINT, signal.SIGTERM)
-        }
+        # Never restored: one stop can arrive twice, because `uv run` passes on
+        # a signal that a process manager also sent to its process group, and
+        # the second one would kill the process on its way out
+        for signum in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(signum, request_stop)
+
         self.report(f"Matchmaker started: a tick every {interval} seconds")
-        try:
-            self.run_ticks(stop, interval, health_file)
-        finally:
-            for signum, handler in handlers.items():
-                signal.signal(signum, handler)
+        self.run_ticks(stop, interval, health_file)
         self.report("Matchmaker stopped")
 
     def report(self, message: str) -> None:

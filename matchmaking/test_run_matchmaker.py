@@ -49,6 +49,9 @@ class RunMatchmakerTests(TestCase):
         patcher = mock.patch.object(run_matchmaker, "close_old_connections")
         self.close_old_connections = patcher.start()
         self.addCleanup(patcher.stop)
+        # The command keeps its signal handlers; don't leave them to pytest
+        for signum in (signal.SIGINT, signal.SIGTERM):
+            self.addCleanup(signal.signal, signum, signal.getsignal(signum))
 
     def run_command(self, interval: float = 0.001, **options) -> str:
         out = StringIO()
@@ -120,15 +123,16 @@ class RunMatchmakerTests(TestCase):
                 fake.assert_called_once_with()
             timer.join()
 
-    def test_restores_the_signal_handlers(self):
-        before = [signal.getsignal(signum) for signum in (signal.SIGINT, signal.SIGTERM)]
+    def test_late_signal_doesnt_kill_it_on_the_way_out(self):
+        # One stop can arrive twice: `uv run` passes on a signal that a process
+        # manager also sent to its whole process group
+        default = signal.getsignal(signal.SIGTERM)
 
         with self.patch_tick(ticks_then_stop([])):
             self.run_command()
 
-        self.assertEqual(
-            [signal.getsignal(signum) for signum in (signal.SIGINT, signal.SIGTERM)], before
-        )
+        self.assertNotEqual(signal.getsignal(signal.SIGTERM), default)
+        send_signal()
 
     def test_failed_tick_doesnt_stop_the_next_ones(self):
         error = DatabaseError("database is locked")
@@ -161,8 +165,6 @@ class RunMatchmakerTests(TestCase):
         self.assertIs(record.exc_info[1], error)
 
     def test_exits_after_too_many_failed_ticks_in_a_row(self):
-        before = signal.getsignal(signal.SIGTERM)
-
         with (
             self.patch_tick(DatabaseError("database is locked")) as fake_tick,
             self.assertLogs(run_matchmaker.logger, "ERROR"),
@@ -172,7 +174,6 @@ class RunMatchmakerTests(TestCase):
 
         self.assertEqual(fake_tick.call_count, MAX_FAILED_TICKS)
         self.assertEqual(raised.exception.returncode, 1)
-        self.assertEqual(signal.getsignal(signal.SIGTERM), before)
 
     def test_good_tick_resets_the_failure_count(self):
         almost_too_many = [DatabaseError("database is locked")] * (MAX_FAILED_TICKS - 1)
