@@ -73,6 +73,10 @@ class RateTests(ExpectedValuesTestCase):
         self.assertTeams(teams, [[(27.635389, 8.065901)], [(22.364611, 8.065901)]])
         self.assertEqual(handicaps, {})
 
+    def test_two_against_two(self):
+        teams, _ = rate([[NEW, NEW], [NEW, NEW]], [6, 3])
+        self.assertTeams(teams, [[(26.964295, 8.177963)] * 2, [(23.035705, 8.177963)] * 2])
+
     def test_score_margin_doesnt_count(self):
         close, _ = rate([[NEW], [NEW]], [11, 10])
         clear, _ = rate([[NEW], [NEW]], [11, 0])
@@ -149,6 +153,12 @@ class RateTests(ExpectedValuesTestCase):
         # Both copies lost some uncertainty, so the handicap loses more than either
         self.assertLess(handicaps[1][1], min(sigma for _, sigma in copies))
         self.assertSkills([handicaps[1]], [(1.967496, 8.228279)])
+
+    def test_learned_handicap_for_several_teams(self):
+        # The copies' changes add to what the handicap has already learned.
+        # Starting from a mu of 0, as above, can't show that.
+        _, handicaps = rate([[NEW], [NEW], [NEW, NEW]], [6, 3, 1], handicaps={1: (3.0, 4.0)})
+        self.assertSkills([handicaps[1]], [(4.156518, 3.979586)])
 
     def test_combined_handicap_keeps_some_uncertainty(self):
         # Real matches stay far from this: even with hundreds of teams, a
@@ -546,6 +556,19 @@ class TickTests(TickTestCase):
 
         self.assertEqual([match.queue for match in matches], ready)
 
+    def test_reads_queues_and_tickets_in_a_fixed_order(self):
+        # The order decides who plays when several choices are as good, so it
+        # can't be left to the database. SQLite returns these rows by key
+        # whatever the query says, so only the SQL can show this.
+        self.queue_up(make_queue(), make_user("alice"), make_user("bob"))
+
+        with CaptureQueriesContext(connection) as queries:
+            tick()
+
+        sql = "\n".join(query["sql"] for query in queries)
+        self.assertIn('ORDER BY "matchmaking_queue"."queue_id" ASC', sql)
+        self.assertIn('ORDER BY "matchmaking_ticket"."user_id" ASC', sql)
+
     def test_stale_tickets_arent_matched(self):
         queue = make_queue()
         alice, bob, carol = make_user("alice"), make_user("bob"), make_user("carol")
@@ -823,7 +846,8 @@ class WaitingTests(TickTestCase):
 
     def test_same_skill_and_wait_go_by_ticket(self):
         # They all joined at this moment, and the choice doesn't change between
-        # ticks or depend on the order the database returns tickets in
+        # ticks. Only a reversed order shows here: on SQLite, leaving the order
+        # out changes nothing (see test_reads_queues_and_tickets_in_a_fixed_order).
         carol = make_user("carol")
         self.queue_up(self.queue, carol, self.bob, self.alice)
 
@@ -931,12 +955,21 @@ class UpdateRatingsTests(TestCase):
         Rating.objects.create(user=alice, game=chess, mu=30.0, sigma=4.0)
         Rating.objects.create(user=carol, game=queue.game, mu=31.0, sigma=5.0)
 
-        update_ratings(match)
+        with mock.patch.object(
+            Rating.objects, "bulk_update", wraps=Rating.objects.bulk_update
+        ) as save:
+            update_ratings(match)
 
         self.assertStored(match, [[(27.635389, 8.065901)], [(22.364611, 8.065901)]])
         for user, game, skill in ((alice, chess, (30.0, 4.0)), (carol, queue.game, (31.0, 5.0))):
             rating = Rating.objects.get(user=user, game=game)
             self.assertEqual((rating.mu, rating.sigma), skill)
+        # Not even written back unchanged: the transaction has locked only the
+        # players' rows, so saving another row could undo the update of a match
+        # that concludes at the same time
+        self.assertCountEqual(
+            [rating.user_id for rating in save.call_args.args[0]], [alice.pk, bob.pk]
+        )
 
     def test_teams_rows_can_be_mixed(self):
         # By `team`, not by the order the rows were written in
@@ -958,10 +991,17 @@ class UpdateRatingsTests(TestCase):
         match = make_match(queue, [[alice, bob], [carol, dave]], scores=[6, 3])
         Score.objects.filter(match=match, user=bob).update(score=0)
 
-        update_ratings(match)
+        with CaptureQueriesContext(connection) as queries:
+            update_ratings(match)
 
         expected, _ = rate([[NEW, NEW], [NEW, NEW]], [6, 3])
         self.assertStored(match, expected)
+        # SQLite returns a match's rows by key anyway, so only the SQL shows that
+        # `score_id` decides which row is first
+        self.assertIn(
+            'ORDER BY "matchmaking_score"."team" ASC, "matchmaking_score"."score_id" ASC',
+            "\n".join(query["sql"] for query in queries),
+        )
 
     def test_query_budget(self):
         # However many players: the scores, the ratings, creating the missing

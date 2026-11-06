@@ -240,7 +240,7 @@ class MatchFlowTests(TestCase):
         room = other_opponent.confirm(match.pk)
         self.assertEqual(room["status"], "concluded")
 
-        # From the 2v2 values in the rating tests
+        # 1558 is 1500 + 24 * (26.964295 - 3 * 8.177963), from the rating tests
         self.assertEqual(
             [
                 [(player["rating_after"], player["rating_delta"]) for player in team["players"]]
@@ -249,6 +249,27 @@ class MatchFlowTests(TestCase):
             [[(1558, 58)] * 2, [(1464, -36)] * 2],
         )
         self.assertEqual(winner.status(), NOT_SEARCHING)
+
+    def test_matches_in_one_queue_stay_separate(self):
+        alice, bob = self.logged_in("alice"), self.logged_in("bob")
+        carol, dave = self.logged_in("carol"), self.logged_in("dave")
+        for player in (alice, bob):
+            player.join(self.singles.pk)
+        [first] = tick()
+        for player in (carol, dave):
+            player.join(self.singles.pk)
+        [second] = tick()
+
+        # The first result concludes the first match and nothing else
+        self.assertEqual(self.play(alice, bob, first.pk)["status"], "concluded")
+        room = carol.get("/matches/current")
+        self.assertEqual((room["id"], room["status"]), (second.pk, "awaiting_scores"))
+        self.assertEqual(carol.get("/games")[0]["my_rating"], 1500)
+
+        # The second one still plays out, and leaves the first one's ratings alone
+        self.assertEqual(self.play(carol, dave, second.pk)["status"], "concluded")
+        self.assertEqual(alice.get("/games")[0]["my_rating"], 1583)
+        self.assertEqual(carol.get("/games")[0]["my_rating"], 1583)
 
     def test_rematch_waits_until_it_is_fair_enough(self):
         alice, bob = self.logged_in("alice"), self.logged_in("bob")

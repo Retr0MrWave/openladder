@@ -3,8 +3,9 @@ from http import HTTPStatus
 from unittest import mock
 
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db import DatabaseError
+from django.db import DatabaseError, connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from matchmaking import matchmaker, scoring
@@ -310,7 +311,8 @@ class GetMatchTests(MatchTestCase):
             (self.bob, 0, "Bob's", 6),
         ]:
             Score.objects.create(match=match, user=user, team=team, team_name=name, score=score)
-        body = self.assert_ok(self.get(match.pk))
+        with CaptureQueriesContext(connection) as queries:
+            body = self.assert_ok(self.get(match.pk))
         self.assertEqual(
             [
                 (
@@ -325,6 +327,12 @@ class GetMatchTests(MatchTestCase):
                 (0, "Alice's", 6, [self.alice.pk, self.bob.pk]),
                 (1, "Dave's", 3, [self.dave.pk, self.carol.pk]),
             ],
+        )
+        # SQLite returns a match's rows by key anyway, so only the SQL shows that
+        # `score_id` decides the order within a team
+        self.assertIn(
+            'ORDER BY "matchmaking_score"."team" ASC, "matchmaking_score"."score_id" ASC',
+            "\n".join(query["sql"] for query in queries),
         )
 
     def test_query_budget(self):
@@ -821,6 +829,37 @@ class ConfirmTests(MatchTestCase):
 
         update_ratings.assert_not_called()
         self.assertEqual(self.stored_match(match), concluded)
+
+    def test_leaves_other_matches_open(self):
+        match = self.singles_match(scores=[6, 3], confirmed=[self.alice])
+        other = make_match(self.singles, [[self.carol], [self.dave]])
+        before = self.stored(other)
+
+        self.assert_ok(self.confirm(match.pk, result(6, 3), **self.as_user(self.bob)))
+
+        other.refresh_from_db()
+        self.assertFalse(other.has_concluded)
+        self.assertIsNone(other.concluded_at)
+        self.assertEqual(self.stored(other), before)
+
+    def test_locks_the_players_ratings_in_one_order(self):
+        # A player can be in two unconcluded matches of a game, which must not
+        # take their ratings in different orders. SQLite has no row locks and
+        # returns these rows by key anyway, so only the call and the SQL show it.
+        match = self.singles_match(scores=[6, 3], confirmed=[self.alice])
+        with (
+            mock.patch.object(
+                Rating.objects, "select_for_update", wraps=Rating.objects.select_for_update
+            ) as lock,
+            CaptureQueriesContext(connection) as queries,
+        ):
+            self.assert_ok(self.confirm(match.pk, result(6, 3), **self.as_user(self.bob)))
+
+        lock.assert_called_once()
+        self.assertIn(
+            'ORDER BY "matchmaking_rating"."rating_id" ASC',
+            "\n".join(query["sql"] for query in queries),
+        )
 
     def test_rolls_back_on_error(self):
         # The confirmation, the conclusion and the ratings are saved together,
