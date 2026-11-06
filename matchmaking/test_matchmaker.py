@@ -924,22 +924,18 @@ class UpdateRatingsTests(TestCase):
     def test_changes_only_the_players_ratings_in_the_game(self):
         alice, bob, carol = make_user("alice"), make_user("bob"), make_user("carol")
         queue = make_queue()
-        chess = Game.objects.create(game_name="Chess")
-        others = [
-            Rating.objects.create(user=alice, game=chess, mu=30.0, sigma=4.0),
-            Rating.objects.create(user=carol, game=queue.game, mu=31.0, sigma=5.0),
-        ]
         match = make_match(queue, [[alice], [bob]], scores=[11, 7])
+        # Newer than the match's ratings, so that a query for a player's
+        # ratings in any game would find these last
+        chess = Game.objects.create(game_name="Chess")
+        Rating.objects.create(user=alice, game=chess, mu=30.0, sigma=4.0)
+        Rating.objects.create(user=carol, game=queue.game, mu=31.0, sigma=5.0)
 
         update_ratings(match)
 
         self.assertStored(match, [[(27.635389, 8.065901)], [(22.364611, 8.065901)]])
-        self.assertEqual(
-            list(Rating.objects.filter(pk__in=[rating.pk for rating in others]).order_by("pk")),
-            others,
-        )
-        for rating, skill in zip(others, [(30.0, 4.0), (31.0, 5.0)], strict=True):
-            rating.refresh_from_db()
+        for user, game, skill in ((alice, chess, (30.0, 4.0)), (carol, queue.game, (31.0, 5.0))):
+            rating = Rating.objects.get(user=user, game=game)
             self.assertEqual((rating.mu, rating.sigma), skill)
 
     def test_teams_rows_can_be_mixed(self):
@@ -948,6 +944,19 @@ class UpdateRatingsTests(TestCase):
         match = Match.objects.create(queue=make_queue("Tennis", "Doubles", [2, 2]), timestamp=NOW)
         for user, team, score in [(alice, 0, 6), (carol, 1, 3), (bob, 0, 6), (dave, 1, 3)]:
             Score.objects.create(match=match, user=user, team=team, score=score)
+
+        update_ratings(match)
+
+        expected, _ = rate([[NEW, NEW], [NEW, NEW]], [6, 3])
+        self.assertStored(match, expected)
+
+    def test_first_row_of_a_team_counts(self):
+        # Writers set a team's score on all of its rows, but if they ever
+        # differ, the first one is the result that players see
+        alice, bob, carol, dave = (make_user(name) for name in ("alice", "bob", "carol", "dave"))
+        queue = make_queue("Tennis", "Doubles", [2, 2])
+        match = make_match(queue, [[alice, bob], [carol, dave]], scores=[6, 3])
+        Score.objects.filter(match=match, user=bob).update(score=0)
 
         update_ratings(match)
 
