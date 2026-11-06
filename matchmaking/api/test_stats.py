@@ -339,6 +339,12 @@ class MyStatsTests(StatsTestCase):
         self.assertEqual(len(response.json()["games"]), 3)
         self.assertEqual(response.json()["matches_played"], 6)
 
+        # The same without any ratings
+        client = csrf_client(make_user("newcomer"))
+        with self.assertNumQueries(AUTH_QUERIES + 2):
+            response = client.get(self.url)
+        self.assertEqual(response.json()["games"], [])
+
 
 class MatchHistoryTests(StatsTestCase):
     url = "/api/v1/me/matches"
@@ -602,6 +608,11 @@ class MatchHistoryTests(StatsTestCase):
             response = client.get(self.url)
         self.assertEqual(response.json()["count"], 8)
 
+        # Filtering by game adds none: it doesn't look the game up
+        with self.assertNumQueries(AUTH_QUERIES + 2):
+            response = client.get(self.url, {"game_id": queue.game.pk})
+        self.assertEqual(response.json()["count"], 2)
+
         # A page past the end only counts
         with self.assertNumQueries(AUTH_QUERIES + 1):
             response = client.get(self.url, {"page": 2})
@@ -721,10 +732,16 @@ class RatingHistoryTests(StatsTestCase):
         for i in range(5):
             self.play((26.0 + i, 7.0), created=i, concluded=i)
 
+        # The game and the points
         client = csrf_client(self.alice)
         with self.assertNumQueries(AUTH_QUERIES + 2):
             response = client.get(self.url)
         self.assertEqual(len(response.json()["points"]), 5)
+
+        client = csrf_client(self.bob)
+        with self.assertNumQueries(AUTH_QUERIES + 2):
+            response = client.get(self.url)
+        self.assertEqual(response.json()["points"], [])
 
 
 class LeaderboardTests(StatsTestCase):
@@ -856,3 +873,10 @@ class LeaderboardTests(StatsTestCase):
                 response = client.get(self.url, {"page_size": 5})
             self.assertEqual(response.json()["me"], me)
             self.assertEqual(len(response.json()["items"]), 5)
+
+        # A page past the end skips the page, but not my entry
+        client = csrf_client(self.users["carol"])
+        with self.assertNumQueries(AUTH_QUERIES + 3):
+            response = client.get(self.url, {"page": 100})
+        self.assertEqual(response.json()["items"], [])
+        self.assertEqual(response.json()["me"], self.entry("carol", 3, ESTABLISHED_25_2, False))
