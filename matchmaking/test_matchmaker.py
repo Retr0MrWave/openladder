@@ -5,8 +5,9 @@ from unittest import mock
 
 import schedule
 from django.core.exceptions import ValidationError
-from django.db import DatabaseError
+from django.db import DatabaseError, connection
 from django.test import SimpleTestCase, TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from matchmaking import matchmaker
@@ -18,10 +19,12 @@ from matchmaking.matchmaker import (
     MAX_WAIT_TIME,
     MODEL,
     Player,
+    create_scores,
     fairness,
     find_match,
     format_key,
     handicapped_sizes,
+    lock_handicaps,
     rate,
     required_wait,
     run_schedule,
@@ -378,19 +381,24 @@ class TickTests(TestCase):
         )
 
     def test_teams_are_named_after_their_first_player(self):
-        # By first name, or else by username
-        queue = make_queue()
-        alice, bob = make_user("alice"), make_user("bob")
+        # By first name, or else by username, on every row of the team
+        alice, bob, carol, dave = (make_user(name) for name in ("alice", "bob", "carol", "dave"))
         alice.first_name, bob.first_name = "Alice", "  "
-        alice.save()
-        bob.save()
-        self.queue_up(queue, alice, bob)
+        match = Match.objects.create(queue=make_queue("Tennis", "Doubles", [2, 2]), timestamp=NOW)
 
-        [match] = tick()
+        create_scores(
+            match,
+            [[Player(user, NEW, NOW) for user in team] for team in [(alice, carol), (bob, dave)]],
+        )
 
         self.assertEqual(
-            set(Score.objects.filter(match=match).values_list("user", "team_name")),
-            {(alice.pk, "Team of Alice"), (bob.pk, "Team of bob")},
+            set(Score.objects.filter(match=match).values_list("user", "team", "team_name")),
+            {
+                (alice.pk, 0, "Team of Alice"),
+                (carol.pk, 0, "Team of Alice"),
+                (bob.pk, 1, "Team of bob"),
+                (dave.pk, 1, "Team of bob"),
+            },
         )
 
     def test_match_query_budget(self):
@@ -432,6 +440,20 @@ class TickTests(TestCase):
         with self.assertNumQueries(1 + 4):
             self.assertEqual(tick(), [])
         self.assertEqual(Ticket.objects.count(), 4)
+
+    def test_query_budget_per_queue(self):
+        # One query lists the queues with their games, and each queue then
+        # costs what it does alone, whatever the others hold: 9 to start a
+        # match (see test_match_query_budget), and 3 with too few players
+        ready = [make_queue(f"Game {i}") for i in range(3)]
+        for queue in ready:
+            self.queue_up(queue, make_user(f"{queue.pk}-a"), make_user(f"{queue.pk}-b"))
+        waiting = [make_queue("Chess", f"Queue {i}") for i in range(2)]
+
+        with self.assertNumQueries(1 + len(ready) * 9 + len(waiting) * 3):
+            matches = tick()
+
+        self.assertEqual({match.queue for match in matches}, set(ready))
 
     def test_stale_tickets_arent_matched(self):
         queue = make_queue()
@@ -721,6 +743,35 @@ class UpdateRatingsTests(TestCase):
         with self.assertNumQueries(4 + 2):
             update_ratings(match)
         self.assertEqual(FormatHandicap.objects.count(), 2)
+
+    def test_handicaps_lock_in_one_order(self):
+        # Like the ratings: two matches of a format lock the same rows, and
+        # must not take them in different orders
+        game = make_queue().game
+        with CaptureQueriesContext(connection) as queries:
+            lock_handicaps(game, [1, 2, 3])
+        selects = [query["sql"] for query in queries if query["sql"].startswith("SELECT")]
+        self.assertEqual(len(selects), 2)  # Before and after creating them
+        table = FormatHandicap._meta.db_table
+        for select in selects:
+            self.assertIn(f'ORDER BY "{table}"."team_size" ASC', select)
+
+    def test_handicap_of_the_largest_team_is_ignored(self):
+        # Only the smaller teams play with a handicap, whatever is stored
+        alice, bob, carol = make_user("alice"), make_user("bob"), make_user("carol")
+        queue = make_queue("TestGame", "1v2", [1, 2])
+        FormatHandicap.objects.create(
+            game=queue.game, team_sizes=[1, 2], team_size=2, mu=50.0, sigma=1.0
+        )
+        match = make_match(queue, [[alice], [bob, carol]], scores=[6, 3])
+
+        update_ratings(match)
+
+        self.assertEqual(FormatHandicap.objects.get(team_size=2).mu, 50.0)
+        expected, _ = rate(
+            [[NEW], [NEW, NEW]], [6, 3], handicaps={1: (HANDICAP_MU, HANDICAP_SIGMA)}
+        )
+        self.assertStored(match, expected)
 
     def test_unreported_score(self):
         alice, bob = make_user("alice"), make_user("bob")

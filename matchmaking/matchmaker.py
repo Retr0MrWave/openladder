@@ -254,7 +254,12 @@ def lock_handicaps(game: Game, team_sizes: Sequence[int]) -> dict[int, FormatHan
     if not sizes:
         return {}
     key = format_key(team_sizes)
-    handicaps = FormatHandicap.objects.select_for_update().filter(game=game, team_sizes=key)
+    # In one order everywhere: matches of a format lock the same rows
+    handicaps = (
+        FormatHandicap.objects.select_for_update()
+        .filter(game=game, team_sizes=key, team_size__in=sizes)
+        .order_by("team_size")
+    )
     locked = {handicap.team_size: handicap for handicap in handicaps}
     missing = [size for size in sizes if size not in locked]
     if missing:
@@ -280,9 +285,11 @@ def team_name(captain) -> str:
 def create_scores(match: Match, teams: Sequence[Sequence[Player]]) -> None:
     """Add the players in `teams` to `match`, with a `Score` each and no result yet."""
     Score.objects.bulk_create(
-        Score(match=match, user=player.user, team=index, team_name=team_name(team[0].user))
-        for index, team in enumerate(teams)
-        for player in team
+        [
+            Score(match=match, user=player.user, team=index, team_name=team_name(team[0].user))
+            for index, team in enumerate(teams)
+            for player in team
+        ]
     )
 
 
