@@ -205,6 +205,9 @@ class RunMatchmakerTests(TestCase):
             self.assertEqual(touched_before_tick, [False, True, True])
             self.assertTrue(health_file.exists())
 
+    def test_interval_in_seconds(self):
+        self.assertEqual(run_matchmaker.positive_seconds("0.5"), 0.5)
+
     def test_interval_must_be_a_positive_number_of_seconds(self):
         for interval in ("0", "-1", "nan", "inf", "soon"):
             with self.subTest(interval=interval), self.assertRaises(CommandError):

@@ -7,7 +7,7 @@ from django.db import DatabaseError
 from django.test import TestCase
 from django.utils import timezone
 
-from matchmaking import matchmaker
+from matchmaking import matchmaker, scoring
 from matchmaking.api import api
 from matchmaking.api.common import queue_ref
 from matchmaking.api.testing import csrf_client, make_match, make_queue, make_user
@@ -806,6 +806,21 @@ class ConfirmTests(MatchTestCase):
         Rating.objects.filter(user=self.bob).delete()
         self.assert_ok(self.confirm(match.pk, result(6, 3), **self.as_user(self.bob)))
         self.assertLess(Rating.objects.get(user=self.bob, game=self.tennis).mu, DEFAULT_MU)
+
+    def test_two_requests_conclude_once(self):
+        # Without row locks, two requests can both read the match as
+        # unconcluded and fully confirmed. Only the first one rates it.
+        match = self.singles_match(scores=[6, 3], confirmed=[self.alice, self.bob])
+        first, first_scores, _ = scoring.get_match_for_participant(self.alice, match.pk)
+        second, second_scores, _ = scoring.get_match_for_participant(self.bob, match.pk)
+        scoring.conclude_if_confirmed(first, first_scores)
+        concluded = self.stored_match(match)
+
+        with mock.patch.object(matchmaker, "update_ratings") as update_ratings:
+            scoring.conclude_if_confirmed(second, second_scores)
+
+        update_ratings.assert_not_called()
+        self.assertEqual(self.stored_match(match), concluded)
 
     def test_rolls_back_on_error(self):
         # The confirmation, the conclusion and the ratings are saved together,
