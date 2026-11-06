@@ -26,7 +26,12 @@ it.
    project board. For anything bigger than a small fix, comment on the issue
    first so we can agree on an approach.
 2. **Branch from `main`** and keep the branch focused on one change.
-3. **Write tests** for new behaviour and bug fixes where practical.
+3. **Write tests** for new behaviour and bug fixes where practical. To test
+   time-based logic, move the clock with
+   [time-machine](https://time-machine.readthedocs.io/). CI reports coverage in
+   the test job's log and summary, without a minimum to reach;
+   `uv run pytest --cov --cov-report=term-missing` shows the same report
+   locally.
 4. **Write clear commits.** Use a short imperative subject line ("Add queue
    timeout setting", not "added stuff"), and explain *why* in the body when it
    isn't obvious.

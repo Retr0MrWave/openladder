@@ -1,7 +1,8 @@
 from datetime import UTC, datetime, timedelta
-from math import factorial, prod
+from math import factorial, prod, sqrt
 from unittest import mock
 
+import time_machine
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError, connection
 from django.test import SimpleTestCase, TestCase
@@ -18,6 +19,8 @@ from matchmaking.matchmaker import (
     MODEL,
     TICKET_EXPIRY,
     Player,
+    _combine_copies,
+    best_split,
     create_scores,
     expire_tickets,
     fairness,
@@ -69,6 +72,10 @@ class RateTests(ExpectedValuesTestCase):
         teams, handicaps = rate([[NEW], [NEW]], [11, 7])
         self.assertTeams(teams, [[(27.635389, 8.065901)], [(22.364611, 8.065901)]])
         self.assertEqual(handicaps, {})
+
+    def test_two_against_two(self):
+        teams, _ = rate([[NEW, NEW], [NEW, NEW]], [6, 3])
+        self.assertTeams(teams, [[(26.964295, 8.177963)] * 2, [(23.035705, 8.177963)] * 2])
 
     def test_score_margin_doesnt_count(self):
         close, _ = rate([[NEW], [NEW]], [11, 10])
@@ -146,6 +153,20 @@ class RateTests(ExpectedValuesTestCase):
         # Both copies lost some uncertainty, so the handicap loses more than either
         self.assertLess(handicaps[1][1], min(sigma for _, sigma in copies))
         self.assertSkills([handicaps[1]], [(1.967496, 8.228279)])
+
+    def test_learned_handicap_for_several_teams(self):
+        # The copies' changes add to what the handicap has already learned.
+        # Starting from a mu of 0, as above, can't show that.
+        _, handicaps = rate([[NEW], [NEW], [NEW, NEW]], [6, 3, 1], handicaps={1: (3.0, 4.0)})
+        self.assertSkills([handicaps[1]], [(4.156518, 3.979586)])
+
+    def test_combined_handicap_keeps_some_uncertainty(self):
+        # Real matches stay far from this: even with hundreds of teams, a
+        # handicap keeps most of its variance. But if the copies' shares ever
+        # added up to more than all of it, the floor keeps the sigma real.
+        sigma = 5.0
+        _, new_sigma = _combine_copies((HANDICAP_MU, sigma), [(HANDICAP_MU, 0.1)] * 2)
+        self.assertAlmostEqual(new_sigma, sqrt((sigma**2 + MODEL.tau**2) * MODEL.kappa))
 
     def test_unused_handicap(self):
         _, handicaps = rate([[NEW], [NEW]], [1, 0], handicaps={2: (3.0, 4.0)})
@@ -328,13 +349,39 @@ class FindMatchTests(SimpleTestCase):
         players[2].queued_at = players[3].queued_at = NOW - timedelta(seconds=5)
         self.assertEqual(self.find(players), [["carol"], ["dave"]])
 
+    def test_equally_fair_splits_keep_the_longest_waits_together(self):
+        # Every split of new players is perfectly fair, so the first one stands
+        players = [
+            self.player(name, waited=timedelta(seconds=waited))
+            for name, waited in [("c", 20), ("a", 40), ("d", 10), ("b", 30)]
+        ]
+        self.assertEqual(self.find(players, (2, 2)), [["a", "b"], ["c", "d"]])
+
+    def test_every_player_has_to_wait(self):
+        # One late arrival holds up the match, whichever team they would join
+        skills = [("a", 20.0), ("b", 21.0), ("c", 23.0), ("d", 26.0)]
+        _, value = best_split([self.player(*skill, 2.0) for skill in skills], [2, 2], {})
+        wait = required_wait(value)
+        self.assertGreater(wait, timedelta(0))
+
+        def players(late=None):
+            return [
+                self.player(name, mu, 2.0, waited=timedelta(0) if name == late else wait)
+                for name, mu in skills
+            ]
+
+        self.assertEqual(self.find(players(), (2, 2)), [["a", "d"], ["b", "c"]])
+        for late, _ in skills:
+            with self.subTest(late=late):
+                self.assertIsNone(self.find(players(late), (2, 2)))
+
     def test_learned_handicap_starts_at_once(self):
         players = [self.player(name, waited=timedelta(0)) for name in "abc"]
         self.assertIsNone(self.find(players, (1, 2), {1: NEW_HANDICAP}))
         self.assertIsNotNone(self.find(players, (1, 2), {1: (25.0, 0.1)}))
 
 
-class TickTests(TestCase):
+class TickTestCase(TestCase):
     def queue_up(self, queue, *users):
         for user in users:
             Rating.objects.get_or_create(
@@ -342,6 +389,8 @@ class TickTests(TestCase):
             )
             Ticket.objects.create(user=user, queue=queue)
 
+
+class TickTests(TickTestCase):
     def test_new_players_match_at_once(self):
         queue = make_queue()
         alice, bob = make_user("alice"), make_user("bob")
@@ -378,6 +427,59 @@ class TickTests(TestCase):
         self.assertEqual(
             sorted(Score.objects.filter(match=match).values_list("team", flat=True)), [0, 0, 1]
         )
+
+    def test_ratings_of_other_games_dont_count(self):
+        queue = make_queue()
+        alice, bob = make_user("alice"), make_user("bob")
+        self.queue_up(queue, alice, bob)
+        chess = Game.objects.create(game_name="Chess")
+        Rating.objects.create(user=alice, game=chess, mu=40.0, sigma=2.0)
+
+        [match] = tick()
+
+        self.assertEqual(match.queue, queue)
+
+    def test_player_without_a_rating_counts_as_new(self):
+        # Joining through the API creates one, but a ticket added in the admin
+        # or the shell has none
+        queue = make_queue()
+        alice, bob = make_user("alice"), make_user("bob")
+        self.queue_up(queue, alice)
+        Ticket.objects.create(user=bob, queue=queue)
+
+        [match] = tick()
+
+        self.assertEqual({score.user for score in Score.objects.filter(match=match)}, {alice, bob})
+
+    def test_handicaps_of_other_games_and_formats_dont_count(self):
+        # Only a learned handicap would make this match fair at once (see
+        # test_uses_the_learned_handicap)
+        queue = make_queue("Tennis", "One against two", [1, 2])
+        self.queue_up(queue, *[make_user(name) for name in ("alice", "bob", "carol")])
+        chess = Game.objects.create(game_name="Chess")
+        learned = {"team_size": 1, "mu": 25.0, "sigma": 0.1}
+        FormatHandicap.objects.create(game=chess, team_sizes=[1, 2], **learned)
+        FormatHandicap.objects.create(game=queue.game, team_sizes=[1, 3], **learned)
+
+        self.assertEqual(tick(), [])
+
+    def test_one_match_per_queue_per_tick(self):
+        # Players for two matches: the second starts on the next tick, and
+        # nobody is in both
+        queue = make_queue()
+        players = [make_user(name) for name in ("alice", "bob", "carol", "dave")]
+        self.queue_up(queue, *players)
+
+        [first] = tick()
+
+        self.assertEqual(Score.objects.filter(match=first).count(), 2)
+        self.assertEqual(Ticket.objects.count(), 2)
+
+        [second] = tick()
+
+        self.assertEqual(Score.objects.filter(match=second).count(), 2)
+        self.assertEqual(set(Score.objects.values_list("user", flat=True)), {p.pk for p in players})
+        self.assertFalse(Ticket.objects.exists())
 
     def test_teams_are_named_after_their_first_player(self):
         # By first name, or else by username, on every row of the team
@@ -452,7 +554,20 @@ class TickTests(TestCase):
         with self.assertNumQueries(1 + len(ready) * 9 + len(waiting) * 3):
             matches = tick()
 
-        self.assertEqual({match.queue for match in matches}, set(ready))
+        self.assertEqual([match.queue for match in matches], ready)
+
+    def test_reads_queues_and_tickets_in_a_fixed_order(self):
+        # The order decides who plays when several choices are as good, so it
+        # can't be left to the database. SQLite returns these rows by key
+        # whatever the query says, so only the SQL can show this.
+        self.queue_up(make_queue(), make_user("alice"), make_user("bob"))
+
+        with CaptureQueriesContext(connection) as queries:
+            tick()
+
+        sql = "\n".join(query["sql"] for query in queries)
+        self.assertIn('ORDER BY "matchmaking_queue"."queue_id" ASC', sql)
+        self.assertIn('ORDER BY "matchmaking_ticket"."user_id" ASC', sql)
 
     def test_stale_tickets_arent_matched(self):
         queue = make_queue()
@@ -623,6 +738,127 @@ class TickTests(TestCase):
             queue.delete()
 
 
+class WaitingTests(TickTestCase):
+    """`tick()` as time passes. The clock stands still until a test moves it."""
+
+    ALICE = (35.0, 2.0)
+    BOB = (25.0, 2.0)
+
+    def setUp(self):
+        travel = time_machine.travel(NOW, tick=False)
+        self.clock = travel.start()
+        self.addCleanup(travel.stop)
+        self.queue = make_queue()
+        self.alice, self.bob = make_user("alice"), make_user("bob")
+
+    def queue_up_with_skills(self, alice, bob):
+        self.queue_up(self.queue, self.alice, self.bob)
+        for user, (mu, sigma) in ((self.alice, alice), (self.bob, bob)):
+            Rating.objects.filter(user=user).update(mu=mu, sigma=sigma)
+
+    def heartbeat(self, *users):
+        """What `POST /matchmaking/heartbeat` does to these players' tickets."""
+        Ticket.objects.filter(user__in=users).update(upd_timestamp=timezone.now())
+
+    def assertStillQueueing(self):
+        self.assertEqual(tick(), [])
+        self.assertEqual(Ticket.objects.count(), 2)
+
+    def test_match_starts_at_the_time_of_the_tick_without_a_result(self):
+        self.queue_up(self.queue, self.alice, self.bob)
+        self.clock.shift(timedelta(seconds=5))
+
+        [match] = tick()
+
+        self.assertEqual(match.timestamp, NOW + timedelta(seconds=5))
+        self.assertFalse(match.has_concluded)
+        self.assertIsNone(match.concluded_at)
+        self.assertEqual(
+            list(
+                Score.objects.filter(match=match)
+                .order_by("team")
+                .values_list("user", "score", "score_confirmed", "rating_after", "sigma_after")
+            ),
+            [(self.alice.pk, None, False, None, None), (self.bob.pk, None, False, None, None)],
+        )
+
+    def test_unfair_match_starts_after_the_required_wait(self):
+        self.queue_up_with_skills(self.ALICE, self.BOB)
+        # From the weaker player, as `find_match()` sorts them
+        wait = required_wait(fairness([[self.BOB], [self.ALICE]]))
+        self.assertGreater(wait, KEEP_ALIVE_TIME)
+
+        self.clock.shift(KEEP_ALIVE_TIME)
+        self.heartbeat(self.alice, self.bob)
+        self.clock.shift(wait - KEEP_ALIVE_TIME - timedelta(microseconds=1))
+        self.assertStillQueueing()
+
+        self.clock.shift(timedelta(microseconds=1))
+        [match] = tick()
+        self.assertEqual(match.timestamp, NOW + wait)
+        self.assertFalse(Ticket.objects.exists())
+
+    def test_any_match_starts_after_the_longest_wait(self):
+        self.queue_up_with_skills((60.0, 1.0), (10.0, 1.0))
+
+        self.clock.shift(KEEP_ALIVE_TIME)
+        self.heartbeat(self.alice, self.bob)
+        self.clock.shift(MAX_WAIT_TIME - KEEP_ALIVE_TIME - timedelta(seconds=1))
+        self.assertStillQueueing()
+
+        self.clock.shift(timedelta(seconds=1))
+        self.assertEqual(len(tick()), 1)
+
+    def test_the_wait_counts_from_joining_not_from_the_last_heartbeat(self):
+        self.queue_up_with_skills(self.ALICE, self.BOB)
+        wait = required_wait(fairness([[self.BOB], [self.ALICE]]))
+
+        self.clock.shift(wait - timedelta(seconds=1))
+        self.heartbeat(self.alice, self.bob)
+        self.clock.shift(timedelta(seconds=1))
+
+        self.assertEqual(len(tick()), 1)
+
+    def test_paused_search_doesnt_start_when_the_wait_is_over(self):
+        self.queue_up_with_skills(self.ALICE, self.BOB)
+        wait = required_wait(fairness([[self.BOB], [self.ALICE]]))
+
+        # Only Bob keeps sending heartbeats
+        self.clock.shift(KEEP_ALIVE_TIME)
+        self.heartbeat(self.bob)
+        self.clock.shift(wait - KEEP_ALIVE_TIME)
+
+        self.assertStillQueueing()
+
+    def test_ticket_is_active_for_the_whole_keep_alive_time(self):
+        self.queue_up(self.queue, self.alice, self.bob)
+
+        self.clock.shift(KEEP_ALIVE_TIME)
+
+        self.assertEqual(len(tick()), 1)
+
+    def test_ticket_pauses_just_after_the_keep_alive_time(self):
+        self.queue_up(self.queue, self.alice, self.bob)
+
+        self.clock.shift(KEEP_ALIVE_TIME + timedelta(microseconds=1))
+
+        self.assertStillQueueing()
+
+    def test_same_skill_and_wait_go_by_ticket(self):
+        # They all joined at this moment, and the choice doesn't change between
+        # ticks. Only a reversed order shows here: on SQLite, leaving the order
+        # out changes nothing (see test_reads_queues_and_tickets_in_a_fixed_order).
+        carol = make_user("carol")
+        self.queue_up(self.queue, carol, self.bob, self.alice)
+
+        [match] = tick()
+
+        self.assertEqual(
+            list(Score.objects.filter(match=match).order_by("team").values_list("user", flat=True)),
+            [self.alice.pk, self.bob.pk],
+        )
+
+
 class ExpireTicketsTests(TestCase):
     def test_deletes_tickets_without_a_heartbeat_for_too_long(self):
         queue = make_queue()
@@ -640,6 +876,22 @@ class ExpireTicketsTests(TestCase):
         self.assertEqual(expire_tickets(), 1)
 
         self.assertEqual(set(Ticket.objects.values_list("user", flat=True)), {paused.pk, active.pk})
+
+    @time_machine.travel(NOW, tick=False)
+    def test_ticket_lasts_for_the_whole_expiry_time(self):
+        queue = make_queue()
+        at_the_limit = make_user("alice")
+        for user, since_heartbeat in (
+            (at_the_limit, TICKET_EXPIRY),
+            (make_user("bob"), TICKET_EXPIRY + timedelta(microseconds=1)),
+            (make_user("carol"), TICKET_EXPIRY + timedelta(hours=1)),
+        ):
+            Ticket.objects.create(user=user, queue=queue, upd_timestamp=NOW - since_heartbeat)
+
+        self.assertEqual(expire_tickets(), 2)
+
+        self.assertEqual(list(Ticket.objects.values_list("user", flat=True)), [at_the_limit.pk])
+        self.assertEqual(expire_tickets(), 0)
 
 
 class UpdateRatingsTests(TestCase):
@@ -693,6 +945,64 @@ class UpdateRatingsTests(TestCase):
         update_ratings(match)
         self.assertStored(match, [[(27.635389, 8.065901)], [(22.364611, 8.065901)]])
 
+    def test_changes_only_the_players_ratings_in_the_game(self):
+        alice, bob, carol = make_user("alice"), make_user("bob"), make_user("carol")
+        queue = make_queue()
+        match = make_match(queue, [[alice], [bob]], scores=[11, 7])
+        # Newer than the match's ratings, so that a query for a player's
+        # ratings in any game would find these last
+        chess = Game.objects.create(game_name="Chess")
+        Rating.objects.create(user=alice, game=chess, mu=30.0, sigma=4.0)
+        Rating.objects.create(user=carol, game=queue.game, mu=31.0, sigma=5.0)
+
+        with mock.patch.object(
+            Rating.objects, "bulk_update", wraps=Rating.objects.bulk_update
+        ) as save:
+            update_ratings(match)
+
+        self.assertStored(match, [[(27.635389, 8.065901)], [(22.364611, 8.065901)]])
+        for user, game, skill in ((alice, chess, (30.0, 4.0)), (carol, queue.game, (31.0, 5.0))):
+            rating = Rating.objects.get(user=user, game=game)
+            self.assertEqual((rating.mu, rating.sigma), skill)
+        # Not even written back unchanged: the transaction has locked only the
+        # players' rows, so saving another row could undo the update of a match
+        # that concludes at the same time
+        self.assertCountEqual(
+            [rating.user_id for rating in save.call_args.args[0]], [alice.pk, bob.pk]
+        )
+
+    def test_teams_rows_can_be_mixed(self):
+        # By `team`, not by the order the rows were written in
+        alice, bob, carol, dave = (make_user(name) for name in ("alice", "bob", "carol", "dave"))
+        match = Match.objects.create(queue=make_queue("Tennis", "Doubles", [2, 2]), timestamp=NOW)
+        for user, team, score in [(alice, 0, 6), (carol, 1, 3), (bob, 0, 6), (dave, 1, 3)]:
+            Score.objects.create(match=match, user=user, team=team, score=score)
+
+        update_ratings(match)
+
+        expected, _ = rate([[NEW, NEW], [NEW, NEW]], [6, 3])
+        self.assertStored(match, expected)
+
+    def test_first_row_of_a_team_counts(self):
+        # Writers set a team's score on all of its rows, but if they ever
+        # differ, the first one is the result that players see
+        alice, bob, carol, dave = (make_user(name) for name in ("alice", "bob", "carol", "dave"))
+        queue = make_queue("Tennis", "Doubles", [2, 2])
+        match = make_match(queue, [[alice, bob], [carol, dave]], scores=[6, 3])
+        Score.objects.filter(match=match, user=bob).update(score=0)
+
+        with CaptureQueriesContext(connection) as queries:
+            update_ratings(match)
+
+        expected, _ = rate([[NEW, NEW], [NEW, NEW]], [6, 3])
+        self.assertStored(match, expected)
+        # SQLite returns a match's rows by key anyway, so only the SQL shows that
+        # `score_id` decides which row is first
+        self.assertIn(
+            'ORDER BY "matchmaking_score"."team" ASC, "matchmaking_score"."score_id" ASC',
+            "\n".join(query["sql"] for query in queries),
+        )
+
     def test_query_budget(self):
         # However many players: the scores, the ratings, creating the missing
         # ones, then saving the scores and the ratings
@@ -740,6 +1050,26 @@ class UpdateRatingsTests(TestCase):
         for select in selects:
             self.assertIn(f'ORDER BY "{table}"."team_size" ASC', select)
 
+    def test_handicap_created_by_another_match_at_the_same_time(self):
+        # Two first matches of a format both find no handicap. The one that
+        # loses the race uses the winner's, so that no rating is lost.
+        game = make_queue().game
+        create_handicaps = FormatHandicap.objects.bulk_create
+
+        def create_after_the_other_match(handicaps, **kwargs):
+            FormatHandicap.objects.create(
+                game=game, team_sizes=[1, 2], team_size=1, mu=3.0, sigma=7.0
+            )
+            return create_handicaps(handicaps, **kwargs)
+
+        with mock.patch.object(
+            FormatHandicap.objects, "bulk_create", side_effect=create_after_the_other_match
+        ):
+            locked = lock_handicaps(game, [1, 2])
+
+        self.assertEqual((locked[1].mu, locked[1].sigma), (3.0, 7.0))
+        self.assertEqual(FormatHandicap.objects.count(), 1)
+
     def test_handicap_of_the_largest_team_is_ignored(self):
         # Only the smaller teams play with a handicap, whatever is stored
         alice, bob, carol = make_user("alice"), make_user("bob"), make_user("carol")
@@ -759,10 +1089,13 @@ class UpdateRatingsTests(TestCase):
 
     def test_unreported_score(self):
         alice, bob = make_user("alice"), make_user("bob")
-        match = make_match(make_queue(), [[alice], [bob]])
-        with self.assertRaises(ValueError):
-            update_ratings(match)
-        self.assertFalse(Score.objects.exclude(rating_after=None).exists())
+        queue = make_queue()
+        for scores in (None, [11, None], [None, 7]):
+            with self.subTest(scores=scores):
+                match = make_match(queue, [[alice], [bob]], scores=scores)
+                with self.assertRaises(ValueError):
+                    update_ratings(match)
+                self.assertFalse(Score.objects.exclude(rating_after=None).exists())
 
     def test_uneven_teams(self):
         dave, alice, bob = make_user("dave"), make_user("alice"), make_user("bob")

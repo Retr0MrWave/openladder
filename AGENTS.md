@@ -50,6 +50,7 @@ uv run manage.py migrate
 uv run manage.py seed_demo
 uv run honcho -f Procfile.dev start           # dev server + matchmaker
 uv run pytest                                 # tests
+uv run pytest --cov --cov-report=term-missing # tests with a coverage report, as in CI
 uv run ruff check . && uv run ruff format .   # lint + format
 uv run manage.py makemigrations --check --dry-run
 uv add <pkg>  /  uv add --dev <pkg>           # dependencies (never pip)
