@@ -235,36 +235,55 @@ def get_players(tickets: Sequence[Ticket], game: Game) -> list[Player]:
 
 def get_handicaps(game: Game, team_sizes: Sequence[int]) -> dict[int, Skill]:
     """The current handicaps of a format, by team size; a new one for each that has none yet."""
+    sizes = handicapped_sizes(team_sizes)
+    if not sizes:
+        return {}
     stored = {
         handicap.team_size: (handicap.mu, handicap.sigma)
         for handicap in FormatHandicap.objects.filter(game=game, team_sizes=format_key(team_sizes))
     }
-    return {
-        size: stored.get(size, (HANDICAP_MU, HANDICAP_SIGMA))
-        for size in handicapped_sizes(team_sizes)
-    }
+    return {size: stored.get(size, (HANDICAP_MU, HANDICAP_SIGMA)) for size in sizes}
 
 
-# Create Score objects for this match in the db
-def create_scores(match, teams):
-    for i in range(len(teams)):
-        captain_name = (
-            teams[i][0].user.username
-            if len(teams[i][0].user.first_name.strip()) == 0
-            else teams[i][0].user.first_name
+def lock_handicaps(game: Game, team_sizes: Sequence[int]) -> dict[int, FormatHandicap]:
+    """
+    Lock a format's handicaps and return them by team size. The first match
+    of a format creates them first, as new handicaps.
+    """
+    sizes = handicapped_sizes(team_sizes)
+    if not sizes:
+        return {}
+    key = format_key(team_sizes)
+    handicaps = FormatHandicap.objects.select_for_update().filter(game=game, team_sizes=key)
+    locked = {handicap.team_size: handicap for handicap in handicaps}
+    missing = [size for size in sizes if size not in locked]
+    if missing:
+        # Another match of the format may be creating them at the same time
+        FormatHandicap.objects.bulk_create(
+            [
+                FormatHandicap(
+                    game=game, team_sizes=key, team_size=size, mu=HANDICAP_MU, sigma=HANDICAP_SIGMA
+                )
+                for size in missing
+            ],
+            ignore_conflicts=True,
         )
-        print(
-            "DEBUG: firstname:",
-            teams[i][0].user.first_name,
-            "username:",
-            teams[i][0].user.username,
-            "captain:",
-            captain_name,
-        )
-        team_name = f"Team of {captain_name}"
-        for player in teams[i]:
-            score = Score(match=match, user=player.user, team=i, team_name=team_name)
-            score.save()
+        locked = {handicap.team_size: handicap for handicap in handicaps.all()}
+    return locked
+
+
+def team_name(captain) -> str:
+    """A new team's name, after its first player: their first name, or else their username."""
+    return f"Team of {captain.first_name if captain.first_name.strip() else captain.username}"
+
+
+def create_scores(match: Match, teams: Sequence[Sequence[Player]]) -> None:
+    """Add the players in `teams` to `match`, with a `Score` each and no result yet."""
+    Score.objects.bulk_create(
+        Score(match=match, user=player.user, team=index, team_name=team_name(team[0].user))
+        for index, team in enumerate(teams)
+        for player in team
+    )
 
 
 def delete_tickets(queue: Queue, teams: Sequence[Sequence[Player]]) -> bool:
@@ -412,22 +431,16 @@ def update_ratings(match: Match) -> None:
         rating.user_id: rating
         for rating in Rating.objects.filter(game=game, user__in=[s.user_id for s in scores])
     }
-    for score in scores:
-        if score.user_id not in ratings:
-            ratings[score.user_id] = Rating.objects.create(
-                user_id=score.user_id, game=game, mu=DEFAULT_MU, sigma=DEFAULT_SIGMA
-            )
+    new_ratings = [
+        Rating(user_id=score.user_id, game=game, mu=DEFAULT_MU, sigma=DEFAULT_SIGMA)
+        for score in scores
+        if score.user_id not in ratings
+    ]
+    # Sets their primary keys, which saving them below needs
+    for rating in Rating.objects.bulk_create(new_ratings):
+        ratings[rating.user_id] = rating
 
-    team_sizes = [len(team) for team in teams]
-    handicaps = {
-        size: FormatHandicap.objects.select_for_update().get_or_create(
-            game=game,
-            team_sizes=format_key(team_sizes),
-            team_size=size,
-            defaults={"mu": HANDICAP_MU, "sigma": HANDICAP_SIGMA},
-        )[0]
-        for size in handicapped_sizes(team_sizes)
-    }
+    handicaps = lock_handicaps(game, [len(team) for team in teams])
 
     new_teams, new_handicaps = rate(
         [[(ratings[s.user_id].mu, ratings[s.user_id].sigma) for s in team] for team in teams],

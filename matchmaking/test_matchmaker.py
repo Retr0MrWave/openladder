@@ -29,7 +29,7 @@ from matchmaking.matchmaker import (
     tick,
     update_ratings,
 )
-from matchmaking.models import FormatHandicap, Match, Queue, Rating, Score, Ticket
+from matchmaking.models import FormatHandicap, Game, Match, Queue, Rating, Score, Ticket
 from matchmaking.ratings import DEFAULT_MU, DEFAULT_SIGMA
 
 NEW = (DEFAULT_MU, DEFAULT_SIGMA)
@@ -377,6 +377,62 @@ class TickTests(TestCase):
             sorted(Score.objects.filter(match=match).values_list("team", flat=True)), [0, 0, 1]
         )
 
+    def test_teams_are_named_after_their_first_player(self):
+        # By first name, or else by username
+        queue = make_queue()
+        alice, bob = make_user("alice"), make_user("bob")
+        alice.first_name, bob.first_name = "Alice", "  "
+        alice.save()
+        bob.save()
+        self.queue_up(queue, alice, bob)
+
+        [match] = tick()
+
+        self.assertEqual(
+            set(Score.objects.filter(match=match).values_list("user", "team_name")),
+            {(alice.pk, "Team of Alice"), (bob.pk, "Team of bob")},
+        )
+
+    def test_match_query_budget(self):
+        # Starting a match runs the same queries however many players it has:
+        # after listing the queues, a savepoint (the transaction, outside
+        # tests), the active tickets with their users, the players' ratings,
+        # and in a nested savepoint, deleting the tickets and creating the
+        # match and its scores. An uneven format also reads its handicaps.
+        game = Game.objects.create(game_name="Tennis")
+        # Learned, so that a 1v2 of new players is fair at once
+        FormatHandicap.objects.create(game=game, team_sizes=[1, 2], team_size=1, mu=25.0, sigma=0.1)
+        for match_format, queries in [([1, 1], 9), ([4, 4], 9), ([1, 1, 1, 1], 9), ([1, 2], 10)]:
+            with self.subTest(match_format=match_format):
+                queue = make_queue(game.game_name, "Test", match_format)
+                players = [make_user(f"{queue.pk}-{i}") for i in range(sum(match_format))]
+                self.queue_up(queue, *players)
+
+                with self.assertNumQueries(1 + queries):
+                    [match] = tick()
+
+                self.assertEqual(Score.objects.filter(match=match).count(), len(players))
+                self.assertFalse(Ticket.objects.exists())
+            # Outside the subtest, so it runs even if the subtest failed
+            queue.delete()
+
+    def test_waiting_query_budget(self):
+        # Too few players: a savepoint and the tickets
+        queue = make_queue()
+        alice = make_user("alice")
+        self.queue_up(queue, alice)
+        with self.assertNumQueries(1 + 3):
+            self.assertEqual(tick(), [])
+
+        # No fair match yet: the ratings too, however many players wait
+        players = [make_user(name) for name in ("bob", "carol", "dave")]
+        self.queue_up(queue, *players)
+        for mu, player in zip([10.0, 25.0, 40.0, 55.0], [alice, *players], strict=True):
+            Rating.objects.filter(user=player).update(mu=mu, sigma=1.0)
+        with self.assertNumQueries(1 + 4):
+            self.assertEqual(tick(), [])
+        self.assertEqual(Ticket.objects.count(), 4)
+
     def test_stale_tickets_arent_matched(self):
         queue = make_queue()
         alice, bob, carol = make_user("alice"), make_user("bob"), make_user("carol")
@@ -630,6 +686,41 @@ class UpdateRatingsTests(TestCase):
         Rating.objects.filter(user=bob).delete()
         update_ratings(match)
         self.assertStored(match, [[(27.635389, 8.065901)], [(22.364611, 8.065901)]])
+
+    def test_query_budget(self):
+        # However many players: the scores, the ratings, creating the missing
+        # ones, then saving the scores and the ratings
+        players = [make_user(name) for name in ("alice", "bob", "carol", "dave", "erin", "frank")]
+        queue = make_queue("Tennis", "Triples", [3, 3])
+        teams = [players[:3], players[3:]]
+        match = make_match(queue, teams, scores=[6, 3])
+        Rating.objects.filter(user__in=players[1:3]).delete()
+        with self.assertNumQueries(5):
+            update_ratings(match)
+        self.assertEqual(Rating.objects.filter(game=queue.game).count(), 6)
+
+        match = make_match(queue, teams, scores=[3, 6])
+        with self.assertNumQueries(4):
+            update_ratings(match)
+
+    def test_handicap_query_budget(self):
+        # An uneven format also locks its handicaps, one per smaller team size,
+        # and saves them. Its first match creates them and then locks them.
+        players = [make_user(name) for name in ("alice", "bob", "carol", "dave", "erin", "frank")]
+        queue = make_queue("TestGame", "1v2v3", [1, 2, 3])
+        teams = [players[:1], players[1:3], players[3:]]
+        match = make_match(queue, teams, scores=[6, 3, 1])
+        with self.assertNumQueries(4 + 4):
+            update_ratings(match)
+        self.assertEqual(
+            sorted(FormatHandicap.objects.values_list("team_sizes", "team_size")),
+            [([1, 2, 3], 1), ([1, 2, 3], 2)],
+        )
+
+        match = make_match(queue, teams, scores=[6, 3, 1])
+        with self.assertNumQueries(4 + 2):
+            update_ratings(match)
+        self.assertEqual(FormatHandicap.objects.count(), 2)
 
     def test_unreported_score(self):
         alice, bob = make_user("alice"), make_user("bob")
