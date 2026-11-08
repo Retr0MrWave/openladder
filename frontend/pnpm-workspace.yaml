@@ -1,2 +1,6 @@
 # Refuse to install with a Node version outside package.json "engines"
 engineStrict: true
+peerDependencyRules:
+  allowedVersions:
+    # openapi-typescript asks for TypeScript 5 but works with 6. Remove this once its range includes 6.
+    openapi-typescript>typescript: '6'

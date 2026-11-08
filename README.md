@@ -144,6 +144,9 @@ pnpm test    # Vitest; component tests run in headless Chromium
 pnpm build   # static build in frontend/build/
 ```
 
+After changing anything in `matchmaking/api/`, run
+`pnpm --dir frontend api:gen` and commit `frontend/src/lib/api/generated/`.
+
 Configuration is read from environment variables or a `.env` file; see
 [`.env.example`](.env.example) for the options.
 
