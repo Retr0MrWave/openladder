@@ -18,7 +18,8 @@
 {/snippet}
 
 {#if numPages > 1}
-	<nav aria-label="Pagination" class="flex items-center justify-between gap-2">
+	<!-- Wraps at large text sizes rather than scrolling sideways -->
+	<nav aria-label="Pagination" class="flex flex-wrap items-center justify-between gap-2">
 		{#if page > 1}
 			<!-- From a page past the end, such as a stale link, back to the last one -->
 			<Button href={href(Math.min(page - 1, numPages))} rel="prev">Previous</Button>

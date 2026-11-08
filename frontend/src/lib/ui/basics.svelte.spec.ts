@@ -1,5 +1,5 @@
 import Search from '@lucide/svelte/icons/search';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import '../../routes/layout.css';
@@ -153,6 +153,38 @@ describe('Pagination', () => {
 	it.each([0, 1])('shows nothing for %d pages', async (numPages) => {
 		await render(Pagination, { props: { page: 1, numPages, href } });
 		await expect.element(page.getByRole('navigation')).not.toBeInTheDocument();
+	});
+});
+
+describe('at 200 % text on a 320 px phone', () => {
+	beforeEach(async () => {
+		await page.viewport(320, 640);
+		document.documentElement.style.fontSize = '200%';
+	});
+	afterEach(() => {
+		document.documentElement.style.removeProperty('font-size');
+	});
+
+	const fits = (element: Element) => {
+		expect(element.getBoundingClientRect().right).toBeLessThanOrEqual(320);
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+	};
+
+	it('a LinkCard in a grid wraps a long name instead of scrolling sideways', async () => {
+		const grid = document.body.appendChild(document.createElement('div'));
+		grid.style.display = 'grid';
+		await render(LinkCard, {
+			target: grid,
+			props: { href: '/stats/1', children: text('Championship') }
+		});
+		fits(page.getByRole('link').element());
+		grid.remove();
+	});
+
+	it('Pagination wraps onto a second line', async () => {
+		await render(Pagination, { props: { page: 2, numPages: 5, href: (n) => `/?page=${n}` } });
+		fits(page.getByRole('link', { name: 'Next' }).element());
+		fits(page.getByRole('link', { name: 'Previous' }).element());
 	});
 });
 
