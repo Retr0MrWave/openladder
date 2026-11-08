@@ -26,3 +26,15 @@ export function isIconKey(key: string | null | undefined): key is IconKey {
 export function iconUrl(key: string | null | undefined): string | null {
 	return isIconKey(key) ? ICON_IMAGES[key] : null;
 }
+
+/** The image for `key` as a CSS `url()`, for a mask, or `null` without one. */
+export function iconCssUrl(key: string | null | undefined): string | null {
+	const url = iconUrl(key);
+	return url && `url("${url}")`;
+}
+
+/** The letter for the tile of a game without an image. */
+export function iconInitial(name: string): string {
+	const [first = '?'] = name.trim();
+	return first.toUpperCase();
+}

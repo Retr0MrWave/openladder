@@ -26,7 +26,9 @@ export function formatDuration(seconds: number): string {
 	const hours = Math.floor(total / HOUR);
 	const minutes = Math.floor((total % HOUR) / MINUTE);
 	const rest = String(total % MINUTE).padStart(2, '0');
-	return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
+	return hours > 0
+		? `${hours}:${String(minutes).padStart(2, '0')}:${rest}`
+		: `${minutes}:${rest}`;
 }
 
 function plural(count: number, unit: string) {
