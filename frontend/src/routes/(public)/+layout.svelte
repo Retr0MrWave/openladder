@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { PUBLIC_SOURCE_URL } from '$app/env/public';
+	import { sourceUrl } from '#lib/shell/source.ts';
 	import Wordmark from '#lib/shell/Wordmark.svelte';
 	import type { LayoutProps } from './$types';
 
@@ -16,7 +16,7 @@
 	<footer class="mt-auto pt-10 text-sm text-ink-muted">
 		<a
 			class="inline-flex min-h-11 items-center underline underline-offset-2"
-			href={PUBLIC_SOURCE_URL}
+			href={sourceUrl()}
 			rel="external">Source code</a
 		>
 	</footer>

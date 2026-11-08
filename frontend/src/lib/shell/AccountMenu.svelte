@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { PUBLIC_SOURCE_URL } from '$app/env/public';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { UserOut } from '#lib/api/client.ts';
@@ -9,6 +8,7 @@
 	import { focusAfterSwap } from '#lib/ui/focus.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import SignOutDialog from './SignOutDialog.svelte';
+	import { sourceUrl } from './source.ts';
 
 	type Props = { user: UserOut };
 
@@ -58,7 +58,7 @@
 		<p class="px-3 py-2 text-sm text-ink-muted">
 			Signed in as <span class="font-semibold wrap-break-word text-ink">{user.username}</span>
 		</p>
-		<a class={item} href={PUBLIC_SOURCE_URL} rel="external">Source code</a>
+		<a class={item} href={sourceUrl()} rel="external">Source code</a>
 		<button
 			type="button"
 			class={item}

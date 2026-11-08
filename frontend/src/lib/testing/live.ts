@@ -121,11 +121,14 @@ function macrotask(): Promise<void> {
 	});
 }
 
-/** Lets requests in flight reach the fake server and their answers come back, at the same fake time. */
+/**
+ * Lets requests in flight reach the fake server and their answers come back, without moving fake
+ * time on. It works with real timers too.
+ */
 export async function flush(): Promise<void> {
 	for (let i = 0; i < 10; i++) {
 		await macrotask();
-		await vi.advanceTimersByTimeAsync(0);
+		if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
 	}
 }
 

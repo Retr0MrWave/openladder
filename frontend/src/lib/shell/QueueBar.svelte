@@ -6,7 +6,7 @@
 	import { queue, type QueueStore } from '#lib/stores/queue.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import { focusAfterSwap } from '#lib/ui/focus.ts';
-	import QueueLabel from '#lib/ui/QueueLabel.svelte';
+	import QueueLabel, { queueLabel } from '#lib/ui/QueueLabel.svelte';
 	import Timer from '#lib/ui/Timer.svelte';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 
@@ -81,8 +81,7 @@
 					{#if found}<CircleCheck class="size-5 shrink-0" />{/if}
 					<p class="min-w-0 flex-1 font-semibold">
 						{#if found}
-							Match found!{#if found.queue}
-								· <QueueLabel queue={found.queue} />{/if}
+							Match found!{found.queue ? ` · ${queueLabel(found.queue)}` : ''}
 						{:else}
 							Unfinished match
 						{/if}

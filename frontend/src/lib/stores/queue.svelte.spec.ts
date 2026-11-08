@@ -20,7 +20,9 @@ const TICKET = '/api/v1/matchmaking/ticket';
 
 const doubles = aQueueRef({ id: 2, name: 'Doubles' });
 
-type Reply = MockResponse<MatchmakingStatusOut> | (() => MockResponse<MatchmakingStatusOut>);
+type Reply =
+	| MockResponse<MatchmakingStatusOut>
+	| (() => MockResponse<MatchmakingStatusOut> | Promise<MockResponse<MatchmakingStatusOut>>);
 
 /** A store on a fake server: `status` answers the first poll, and later ones unless replaced. */
 function setup(status: Reply = ok(aStatus('not_searching'))) {
