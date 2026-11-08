@@ -1,4 +1,4 @@
-import type { ErrorCode } from '#lib/api/generated/schema.d.ts';
+import type { ErrorCode } from '#lib/api/client.ts';
 import type { ClientCode } from '#lib/api/result.ts';
 
 // See https://svelte.dev/docs/kit/types#app.d.ts
