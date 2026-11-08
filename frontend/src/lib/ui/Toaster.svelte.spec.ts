@@ -15,7 +15,9 @@ describe('Toaster', () => {
 
 	it('is hidden with nothing to show', async () => {
 		await render(Toaster);
-		await expect.element(page.getByRole('list', { name: 'Notifications' })).not.toBeInTheDocument();
+		await expect
+			.element(page.getByRole('list', { name: 'Notifications' }))
+			.not.toBeInTheDocument();
 	});
 
 	it('shows a toast with a dismiss button', async () => {

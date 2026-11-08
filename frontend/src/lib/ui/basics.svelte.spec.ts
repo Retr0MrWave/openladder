@@ -11,7 +11,7 @@ import IconButton from './IconButton.svelte';
 import LinkCard from './LinkCard.svelte';
 import Pagination from './Pagination.svelte';
 import Skeleton from './Skeleton.svelte';
-import { text } from './spec-helpers';
+import { parent, text } from './spec-helpers';
 import Spinner from './Spinner.svelte';
 
 describe('IconButton', () => {
@@ -20,7 +20,8 @@ describe('IconButton', () => {
 	it('names the button and hides the icon', async () => {
 		await render(IconButton, { props: { label: 'Rename your team', icon: Search } });
 		await expect.element(button()).toBeInTheDocument();
-		await expect.element(button().locator('svg')).toHaveAttribute('aria-hidden', 'true');
+		const icon = button().element().querySelector('svg');
+		expect(icon?.getAttribute('aria-hidden')).toBe('true');
 	});
 
 	it('is a 44 px square', async () => {
@@ -63,12 +64,12 @@ describe('Badge', () => {
 		['danger', 'bg-danger-soft']
 	] as const)('has a %s tone', async (tone, classes) => {
 		await render(Badge, { props: { tone, children: text('You') } });
-		await expect.element(page.getByText('You').locator('..')).toHaveClass(classes);
+		await expect.element(parent(page.getByText('You'))).toHaveClass(classes);
 	});
 
 	it('is neutral by default', async () => {
 		await render(Badge, { props: { children: text('You') } });
-		await expect.element(page.getByText('You').locator('..')).toHaveClass('bg-surface-2');
+		await expect.element(parent(page.getByText('You'))).toHaveClass('bg-surface-2');
 	});
 });
 

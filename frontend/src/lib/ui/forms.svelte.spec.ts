@@ -65,7 +65,9 @@ describe('Field', () => {
 	});
 
 	it('wires a select the same way', async () => {
-		await render(FormFixture, { props: { kind: 'select', label: 'Game', errors: ['Pick one.'] } });
+		await render(FormFixture, {
+			props: { kind: 'select', label: 'Game', errors: ['Pick one.'] }
+		});
 		const select = page.getByRole('combobox', { name: 'Game' });
 		await expect.element(select).toHaveAttribute('aria-invalid', 'true');
 		await expect.element(select).toHaveAccessibleDescription('Pick one.');
@@ -116,7 +118,9 @@ describe('PasswordInput', () => {
 	const input = () => page.getByLabelText('Password', { exact: true });
 
 	it('hides the password until asked', async () => {
-		await render(FormFixture, { props: { kind: 'password', label: 'Password', value: 's3cret' } });
+		await render(FormFixture, {
+			props: { kind: 'password', label: 'Password', value: 's3cret' }
+		});
 		await expect.element(input()).toHaveAttribute('type', 'password');
 		await expect.element(toggle()).toHaveAttribute('aria-pressed', 'false');
 

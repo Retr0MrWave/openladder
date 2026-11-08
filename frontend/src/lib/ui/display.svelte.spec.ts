@@ -9,6 +9,7 @@ import RankBadge from './RankBadge.svelte';
 import RatingDelta from './RatingDelta.svelte';
 import RatingValue from './RatingValue.svelte';
 import RelativeTime from './RelativeTime.svelte';
+import { parent } from './spec-helpers';
 import Timer from './Timer.svelte';
 
 describe('RatingValue', () => {
@@ -55,21 +56,21 @@ describe('RatingDelta', () => {
 		await render(RatingDelta, { props: { value: 12 } });
 		expect(visible()).toMatch(/^\+12\s+▲$/);
 		expect(spoken()).toBe('up 12');
-		await expect.element(page.getByText('up 12').locator('..')).toHaveClass('text-success');
+		await expect.element(parent(page.getByText('up 12'))).toHaveClass('text-success');
 	});
 
 	it('marks a loss with a real minus sign', async () => {
 		await render(RatingDelta, { props: { value: -8 } });
 		expect(visible()).toMatch(/^−8\s+▼$/);
 		expect(spoken()).toBe('down 8');
-		await expect.element(page.getByText('down 8').locator('..')).toHaveClass('text-danger');
+		await expect.element(parent(page.getByText('down 8'))).toHaveClass('text-danger');
 	});
 
 	it('shows no change in muted text', async () => {
 		await render(RatingDelta, { props: { value: 0 } });
 		expect(visible()).toBe('±0');
 		expect(spoken()).toBe('no change');
-		await expect.element(page.getByText('no change').locator('..')).toHaveClass('text-ink-muted');
+		await expect.element(parent(page.getByText('no change'))).toHaveClass('text-ink-muted');
 	});
 
 	it('shows a dash for a legacy row', async () => {
@@ -121,16 +122,22 @@ describe('GameIcon', () => {
 		expect(tile()?.querySelector('svg')).toBeNull();
 	});
 
-	it.each([null, 'tennis'])('falls back to a letter tile for a game with key %s', async (icon) => {
-		await render(GameIcon, { props: { icon, name: 'chess' } });
-		expect(tile()?.textContent?.trim()).toBe('C');
-	});
+	it.each([null, 'tennis'])(
+		'falls back to a letter tile for a game with key %s',
+		async (icon) => {
+			await render(GameIcon, { props: { icon, name: 'chess' } });
+			expect(tile()?.textContent?.trim()).toBe('C');
+		}
+	);
 
-	it.each([null, 'tennis'])('falls back to a group icon for a queue with key %s', async (icon) => {
-		await render(GameIcon, { props: { icon, name: 'Doubles', kind: 'queue' } });
-		expect(tile()?.querySelector('svg')).not.toBeNull();
-		expect(tile()?.textContent?.trim()).toBe('');
-	});
+	it.each([null, 'tennis'])(
+		'falls back to a group icon for a queue with key %s',
+		async (icon) => {
+			await render(GameIcon, { props: { icon, name: 'Doubles', kind: 'queue' } });
+			expect(tile()?.querySelector('svg')).not.toBeNull();
+			expect(tile()?.textContent?.trim()).toBe('');
+		}
+	);
 
 	it('is hidden from screen readers, since the name is next to it', async () => {
 		await render(GameIcon, { props: { icon: null, name: 'Chess' } });
@@ -155,7 +162,9 @@ describe('Timer', () => {
 
 	it('takes a label', async () => {
 		await render(Timer, { props: { seconds: 5, label: 'Match time' } });
-		await expect.element(page.getByRole('timer', { name: 'Match time 5 seconds' })).toBeVisible();
+		await expect
+			.element(page.getByRole('timer', { name: 'Match time 5 seconds' }))
+			.toBeVisible();
 	});
 });
 

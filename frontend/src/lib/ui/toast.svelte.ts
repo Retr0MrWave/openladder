@@ -27,7 +27,8 @@ export class Toasts {
 		const countdown = { remaining: TOAST_MS, startedAt: 0 };
 		const item: Toast = { id: this.#nextId++, message, tone, action, countdown };
 
-		for (const { id } of this.items.slice(0, this.items.length - MAX_TOASTS + 1)) this.dismiss(id);
+		for (const { id } of this.items.slice(0, this.items.length - MAX_TOASTS + 1))
+			this.dismiss(id);
 		this.items = [...this.items, item];
 		if (!this.#paused) this.#run(item);
 
