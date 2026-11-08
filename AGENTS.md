@@ -67,6 +67,14 @@ pnpm format
 pnpm add -D <pkg>                                   # dependencies (never npm or yarn)
 ```
 
+After changing anything in `matchmaking/api/`, run `pnpm --dir frontend api:gen`
+and commit `frontend/src/lib/api/generated/`. The same applies to dependency PRs
+that bump `django-ninja`, `pydantic`, `openapi-typescript` or `openapi-fetch`
+(Dependabot's `api-schema` and `api-client` groups): when CI's drift check fails
+on one, check out its branch, run `pnpm --dir frontend api:gen`, review the diff
+and push the result to the PR. Never edit those files by hand, not even to
+resolve a merge conflict: rebase and regenerate them.
+
 ## Rules
 
 - Work on one branch and pull request per issue; never push to `main`

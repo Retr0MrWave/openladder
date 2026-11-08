@@ -82,9 +82,9 @@ function untilAborted<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
 }
 
 /**
- * Stubs `fetch` until the test ends. `GET /auth/csrf` works out of the box, and setting the
- * `csrftoken` cookie as the server would. `on()` replaces a route that's already there, and a
- * path without parameters wins over one with them, whichever came first.
+ * Stubs `fetch` until the test ends. `GET /auth/csrf` already has a route, which sets the
+ * `csrftoken` cookie like the server does. `on()` replaces a route that's already there, and a path
+ * without parameters wins over one with them, whichever came first.
  *
  * A request without a route gets a 599 and fails the test when it ends, and so does a handler
  * that throws: throwing inside `fetch` wouldn't be enough, because `run()` turns it into a problem.

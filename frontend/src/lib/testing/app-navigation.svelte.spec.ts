@@ -1,3 +1,5 @@
+import { goto } from '$app/navigation';
+import { page as mockedPage } from '$app/state';
 import { flushSync } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as navigationStandIns from './app-navigation.ts';
@@ -14,9 +16,18 @@ const {
 	...unexpectedState
 } = stateStandIns;
 
+// The way specs use them. `vi.importActual` below still reaches the real modules.
+vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'));
+vi.mock('$app/state', () => import('#lib/testing/app-state.svelte.ts'));
+
 afterEach(resetAppState);
 
 describe('the stand-ins', () => {
+	it('replace the real modules', () => {
+		expect(goto).toBe(navigationStandIns.goto);
+		expect(mockedPage).toBe(page);
+	});
+
 	it('export everything $app/navigation does', async () => {
 		const actual = await vi.importActual('$app/navigation');
 
