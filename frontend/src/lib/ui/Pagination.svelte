@@ -20,7 +20,8 @@
 {#if numPages > 1}
 	<nav aria-label="Pagination" class="flex items-center justify-between gap-2">
 		{#if page > 1}
-			<Button href={href(page - 1)} rel="prev">Previous</Button>
+			<!-- From a page past the end, such as a stale link, back to the last one -->
+			<Button href={href(Math.min(page - 1, numPages))} rel="prev">Previous</Button>
 		{:else}
 			{@render end('Previous')}
 		{/if}

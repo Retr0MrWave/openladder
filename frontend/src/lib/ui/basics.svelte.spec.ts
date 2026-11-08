@@ -144,6 +144,12 @@ describe('Pagination', () => {
 		await expect.element(previous()).toBeVisible();
 	});
 
+	it('leads back to the last page from a page past the end', async () => {
+		await render(Pagination, { props: { page: 7, numPages: 5, href } });
+		await expect.element(previous()).toHaveAttribute('href', '/history?page=5');
+		await expect.element(next()).not.toBeInTheDocument();
+	});
+
 	it.each([0, 1])('shows nothing for %d pages', async (numPages) => {
 		await render(Pagination, { props: { page: 1, numPages, href } });
 		await expect.element(page.getByRole('navigation')).not.toBeInTheDocument();

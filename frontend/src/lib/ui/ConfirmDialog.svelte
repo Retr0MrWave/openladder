@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Button from './Button.svelte';
+	import { focusAfterSwap } from './focus';
 
 	type Props = {
 		title: string;
@@ -13,8 +14,10 @@
 		/** Runs on confirm. A returned promise keeps the dialog open, busy, until it settles. */
 		onconfirm: () => void | Promise<void>;
 		/**
-		 * Where focus goes on closing, for an opener that may be gone, such as a dropdown item.
-		 * Without it the browser returns focus to the element that had it before.
+		 * Where focus goes on closing: for an opener that may be gone, such as a dropdown item,
+		 * or for the control an action swaps in. It is looked up once the dialog has closed, so
+		 * the swap has rendered. Without it the browser returns focus to the element that had it
+		 * before. Either way, a target that has gone falls back to the page's `h1`.
 		 */
 		returnFocus?: () => HTMLElement | null;
 	};
@@ -54,7 +57,11 @@
 
 	function closed() {
 		open = false;
-		returnFocus?.()?.focus();
+		// By now the browser has returned focus to the opener, unless the opener has gone: then
+		// focus is still on the closed dialog's button, or on <body>
+		const active = document.activeElement;
+		const dropped = !active || active === document.body || Boolean(dialog?.contains(active));
+		if (returnFocus || dropped) void focusAfterSwap(returnFocus);
 	}
 </script>
 

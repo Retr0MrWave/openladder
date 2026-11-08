@@ -9,6 +9,7 @@ const dialog = () => page.getByRole('dialog', { name: 'Reject 11 – 7?' });
 const confirm = () => page.getByRole('button', { name: 'Reject' });
 const cancel = () => page.getByRole('button', { name: 'Cancel' });
 const isOpen = () => page.getByTestId('open');
+const heading = () => page.getByRole('heading', { name: 'Match' });
 
 describe('ConfirmDialog', () => {
 	it('stays closed until asked', async () => {
@@ -91,8 +92,25 @@ describe('ConfirmDialog', () => {
 		await expect.element(confirm()).toHaveClass('bg-danger');
 	});
 
+	it('falls back to the page heading when the opener has gone', async () => {
+		await render(DialogFixture, { props: { onconfirm: vi.fn(), swapOnConfirm: true } });
+		await opener().click();
+		await confirm().click();
+
+		await expect.element(dialog()).not.toBeInTheDocument();
+		await expect.element(opener()).not.toBeInTheDocument();
+		await expect.element(heading()).toHaveFocus();
+	});
+
+	it('falls back to the page heading when returnFocus finds nothing', async () => {
+		await render(DialogFixture, { props: { onconfirm: vi.fn(), returnFocus: 'missing' } });
+		await opener().click();
+		await cancel().click();
+		await expect.element(heading()).toHaveFocus();
+	});
+
 	it('sends focus to returnFocus when given, whichever way it closes', async () => {
-		await render(DialogFixture, { props: { onconfirm: vi.fn(), useReturnFocus: true } });
+		await render(DialogFixture, { props: { onconfirm: vi.fn(), returnFocus: 'fallback' } });
 		const fallback = page.getByRole('button', { name: 'Fallback' });
 
 		await opener().click();
