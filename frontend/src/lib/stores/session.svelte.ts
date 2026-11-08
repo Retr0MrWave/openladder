@@ -81,9 +81,9 @@ export class Session {
 		return (this.#asking ??= this.#askServer().finally(() => (this.#asking = null)));
 	}
 
-	/** After login or registration. A different user than before resets every store. */
+	/** After login or registration. Switching from another user resets every store. */
 	signedIn(user: UserOut) {
-		if (this.user?.id !== user.id) this.#runResets();
+		if (this.user && this.user.id !== user.id) this.#runResets();
 		this.#generation++;
 		this.user = user;
 		this.status = 'authenticated';

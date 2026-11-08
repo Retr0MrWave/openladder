@@ -1,12 +1,18 @@
 /**
  * Fakes for the browser seams of the live stores and the session, for specs:
  *
+ *     vi.useFakeTimers();
  *     const env = fakeEnv();
  *     const store = new QueueStore({ env, live: fakeSource() });
+ *     store.start();
  *     env.hide();
+ *     await advance(10_000);
  *
- * Time isn't faked here: specs use `vi.useFakeTimers()`, which also fakes `performance.now()`.
+ * Time is faked by `vi.useFakeTimers()`, which also fakes `performance.now()`. `advance()` moves
+ * it on while letting each request finish: reading a body takes real turns of the event loop,
+ * which fake timers don't drive.
  */
+import { vi } from 'vitest';
 import type { LiveEnv } from '#lib/live/env.ts';
 import type { LiveEvent, LiveSource, LiveState } from '#lib/live/source.ts';
 import type { SessionChannel, SessionMessage } from '#lib/stores/session.svelte.ts';
@@ -101,4 +107,33 @@ export function fakeChannel() {
 		deliver: (message: SessionMessage) => received.emit(message),
 		posted
 	} satisfies SessionChannel & Record<string, unknown>;
+}
+
+/** One real macrotask. `MessageChannel` isn't faked, unlike `setTimeout`. */
+function macrotask(): Promise<void> {
+	return new Promise((resolve) => {
+		const channel = new MessageChannel();
+		channel.port1.onmessage = () => {
+			channel.port1.close();
+			resolve();
+		};
+		channel.port2.postMessage(null);
+	});
+}
+
+/** Lets requests in flight reach the fake server and their answers come back, at the same fake time. */
+export async function flush(): Promise<void> {
+	for (let i = 0; i < 10; i++) {
+		await macrotask();
+		await vi.advanceTimersByTimeAsync(0);
+	}
+}
+
+/** Moves fake time on by `ms` in small steps, answering requests at each step, as a real page would. */
+export async function advance(ms: number, step = 250): Promise<void> {
+	await flush();
+	for (let done = 0; done < ms; done += step) {
+		await vi.advanceTimersByTimeAsync(Math.min(step, ms - done));
+		await flush();
+	}
 }
