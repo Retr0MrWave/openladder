@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ICON_IMAGES, iconUrl, isIconKey } from './icons';
+import { ICON_IMAGES, iconCssUrl, iconInitial, iconUrl, isIconKey } from './icons';
 
 // Not icon keys, including names every object inherits
 const UNKNOWN = ['', 'tennis', 'Person', 'toString', 'constructor', '__proto__', 'hasOwnProperty'];
@@ -40,5 +40,32 @@ describe('iconUrl', () => {
 
 	it('is null without an icon, or for a key this build has no image for', () => {
 		for (const key of [...UNKNOWN, null, undefined]) expect(iconUrl(key)).toBeNull();
+	});
+});
+
+describe('iconCssUrl', () => {
+	it("wraps the key's image", () => {
+		expect(iconCssUrl('person')).toBe(`url("${ICON_IMAGES.person}")`);
+	});
+
+	it('is null when there is no image', () => {
+		for (const key of [...UNKNOWN, null, undefined]) expect(iconCssUrl(key)).toBeNull();
+	});
+});
+
+describe('iconInitial', () => {
+	it('is the first letter, in capitals', () => {
+		expect(iconInitial('Chess')).toBe('C');
+		expect(iconInitial('  tennis')).toBe('T');
+		expect(iconInitial('ёлка')).toBe('Ё');
+	});
+
+	it('keeps a character outside the basic plane whole', () => {
+		expect(iconInitial('🏓 Club')).toBe('🏓');
+	});
+
+	it('has a placeholder for a blank name', () => {
+		expect(iconInitial('')).toBe('?');
+		expect(iconInitial('   ')).toBe('?');
 	});
 });

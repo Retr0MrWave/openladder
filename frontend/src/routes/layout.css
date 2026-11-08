@@ -1,1 +1,172 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/gabarito';
+
+/* Room for a sticky panel: the rem follows the OS text size, so at 200 % text every phone fails it */
+@custom-variant tall (@media (min-height: 36rem));
+
+@theme {
+	--font-sans: 'Gabarito Variable', ui-sans-serif, system-ui, sans-serif;
+
+	/* Shown late, so a fast answer never flashes it (skeletons) */
+	--animate-appear: ol-appear 150ms ease-out 150ms both;
+	/* The match-found bar: scales in once, then pulses 3 times */
+	--animate-found: ol-found 300ms ease-out both, ol-found-pulse 1s ease-in-out 300ms 3;
+	/* Draws the eye to something that changed, then fades (use it under `motion-safe:`) */
+	--animate-highlight: ol-highlight 3s ease-out;
+
+	@keyframes ol-appear {
+		from {
+			opacity: 0;
+		}
+	}
+	@keyframes ol-found {
+		from {
+			opacity: 0;
+			transform: scale(0.96);
+		}
+	}
+	@keyframes ol-found-pulse {
+		50% {
+			opacity: 0.7;
+		}
+	}
+	@keyframes ol-highlight {
+		from,
+		66% {
+			background-color: var(--ol-accent-soft);
+		}
+	}
+}
+
+/*
+ * Semantic colours. Components use only these (`bg-surface`, `text-ink-muted`, `border-control`),
+ * never palette classes or `dark:`, so the two themes are defined once, here. `inline` makes the
+ * utilities read the variables, so they switch with the theme.
+ */
+@theme inline {
+	--color-canvas: var(--ol-canvas);
+	--color-surface: var(--ol-surface);
+	--color-surface-2: var(--ol-surface-2);
+	--color-ink: var(--ol-ink);
+	--color-ink-muted: var(--ol-ink-muted);
+	--color-line: var(--ol-line);
+	--color-control: var(--ol-control);
+	--color-accent: var(--ol-accent);
+	--color-on-accent: var(--ol-on-accent);
+	--color-accent-soft: var(--ol-accent-soft);
+	--color-accent-soft-ink: var(--ol-accent-soft-ink);
+	--color-success: var(--ol-success);
+	--color-on-success: var(--ol-on-success);
+	--color-success-soft: var(--ol-success-soft);
+	--color-success-soft-ink: var(--ol-success-soft-ink);
+	--color-danger: var(--ol-danger);
+	--color-on-danger: var(--ol-on-danger);
+	--color-danger-soft: var(--ol-danger-soft);
+	--color-danger-soft-ink: var(--ol-danger-soft-ink);
+	--color-warning: var(--ol-warning);
+	--color-warning-soft: var(--ol-warning-soft);
+	--color-warning-soft-ink: var(--ol-warning-soft-ink);
+	--color-focus: var(--ol-focus);
+	--color-medal-gold: var(--ol-medal-gold);
+	--color-medal-silver: var(--ol-medal-silver);
+	--color-medal-bronze: var(--ol-medal-bronze);
+	--color-on-medal: var(--ol-on-medal);
+	--color-wordmark-from: var(--ol-wordmark-from);
+	--color-wordmark-to: var(--ol-wordmark-to);
+}
+
+:root {
+	color-scheme: light dark;
+
+	--ol-canvas: var(--color-zinc-50);
+	--ol-surface: var(--color-white);
+	--ol-surface-2: var(--color-zinc-100);
+	--ol-ink: var(--color-zinc-900);
+	--ol-ink-muted: var(--color-zinc-600);
+	--ol-line: var(--color-zinc-200);
+	--ol-control: var(--color-zinc-500);
+	--ol-accent: var(--color-teal-700);
+	--ol-on-accent: var(--color-white);
+	--ol-accent-soft: var(--color-teal-50);
+	--ol-accent-soft-ink: var(--color-teal-800);
+	--ol-success: var(--color-emerald-700);
+	--ol-on-success: var(--color-white);
+	--ol-success-soft: var(--color-emerald-50);
+	--ol-success-soft-ink: var(--color-emerald-800);
+	--ol-danger: var(--color-red-700);
+	--ol-on-danger: var(--color-white);
+	--ol-danger-soft: var(--color-red-50);
+	--ol-danger-soft-ink: var(--color-red-800);
+	--ol-warning: var(--color-amber-800);
+	--ol-warning-soft: var(--color-amber-50);
+	--ol-warning-soft-ink: var(--color-amber-900);
+	--ol-focus: var(--color-teal-600);
+
+	/* The medals are the same in both themes */
+	--ol-medal-gold: var(--color-amber-400);
+	--ol-medal-silver: var(--color-zinc-300);
+	--ol-medal-bronze: var(--color-orange-300);
+	--ol-on-medal: var(--color-zinc-950);
+
+	/* The wordmark's gradient (bg-linear-to-r from-wordmark-from to-wordmark-to bg-clip-text) */
+	--ol-wordmark-from: var(--color-green-700);
+	--ol-wordmark-to: var(--color-sky-700);
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--ol-canvas: var(--color-zinc-950);
+		--ol-surface: var(--color-zinc-900);
+		--ol-surface-2: var(--color-zinc-800);
+		--ol-ink: var(--color-zinc-100);
+		--ol-ink-muted: var(--color-zinc-400);
+		--ol-line: var(--color-zinc-800);
+		--ol-accent: var(--color-teal-400);
+		--ol-on-accent: var(--color-zinc-950);
+		--ol-accent-soft: var(--color-teal-950);
+		--ol-accent-soft-ink: var(--color-teal-200);
+		--ol-success: var(--color-emerald-400);
+		--ol-on-success: var(--color-zinc-950);
+		--ol-success-soft: var(--color-emerald-950);
+		--ol-success-soft-ink: var(--color-emerald-300);
+		--ol-danger: var(--color-red-400);
+		--ol-on-danger: var(--color-zinc-950);
+		--ol-danger-soft: var(--color-red-950);
+		--ol-danger-soft-ink: var(--color-red-300);
+		--ol-warning: var(--color-amber-300);
+		--ol-warning-soft: var(--color-amber-950);
+		--ol-warning-soft-ink: var(--color-amber-200);
+		--ol-focus: var(--color-teal-400);
+		/* The old site's logo gradient */
+		--ol-wordmark-from: #c2e59c;
+		--ol-wordmark-to: #64b3f4;
+	}
+}
+
+@layer base {
+	/*
+	 * Keeps a focused element clear of the fixed bars. The shell measures them and writes
+	 * --ol-fixed-bottom (phones) and --ol-sticky-top (from md), so large text needs no special case.
+	 */
+	html {
+		scroll-padding-bottom: var(--ol-fixed-bottom, 0px);
+
+		@media (width >= 48rem) {
+			scroll-padding-top: var(--ol-sticky-top, 0px);
+			scroll-padding-bottom: 0;
+		}
+	}
+
+	body {
+		@apply bg-canvas font-sans text-ink antialiased;
+	}
+
+	:focus-visible {
+		@apply outline-2 outline-offset-2 outline-focus;
+	}
+
+	/* A literal: ::backdrop inherits no custom properties before Safari 17.4 */
+	dialog::backdrop {
+		background: rgb(9 9 11 / 0.6);
+	}
+}
