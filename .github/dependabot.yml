@@ -10,6 +10,10 @@ updates:
     schedule:
       interval: monthly
     groups:
+      # Bumps of these can change the OpenAPI schema, and fail CI until it's regenerated.
+      # Before the catch-all: a dependency goes in the first group that matches it.
+      api-schema:
+        patterns: ["django-ninja", "pydantic", "pydantic-core"]
       python-dependencies:
         patterns: ["*"]
 
@@ -21,5 +25,9 @@ updates:
     cooldown:
       default-days: 3
     groups:
+      # Bumps of these can change the generated client, and fail CI until it's regenerated.
+      # Before the catch-all: a dependency goes in the first group that matches it.
+      api-client:
+        patterns: ["openapi-typescript", "openapi-typescript-helpers", "openapi-fetch"]
       frontend-dependencies:
         patterns: ["*"]

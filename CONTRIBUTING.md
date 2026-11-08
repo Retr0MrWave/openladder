@@ -41,6 +41,23 @@ it.
    squashed commit's message is built from your commit messages, which keeps
    any `Co-authored-by` trailers.
 
+### Changing the API
+
+The frontend's API client is generated from the backend's OpenAPI schema. After
+changing anything in `matchmaking/api/`, run `pnpm --dir frontend api:gen` and
+commit `frontend/src/lib/api/generated/`. CI fails until you do, and `pnpm check`
+then shows what the change breaks in the frontend, so fix that in the same pull
+request.
+
+The same applies to dependency PRs that bump `django-ninja`, `pydantic`,
+`openapi-typescript` or `openapi-fetch` (Dependabot's `api-schema` and
+`api-client` groups): when CI's drift check fails on one, check out its branch,
+run `pnpm --dir frontend api:gen`, review the diff and push the result to the
+PR.
+
+Never edit the generated files by hand, not even to resolve a merge conflict:
+rebase and regenerate them.
+
 ### Code style
 
 - Python is formatted and linted with [ruff](https://docs.astral.sh/ruff/).
