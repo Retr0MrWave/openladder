@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import '../../routes/layout.css';
@@ -91,7 +91,7 @@ describe('the match part', () => {
 		}
 	);
 
-	it("says only \"Unfinished match\" when the match isn't among the recent ones", async () => {
+	it('says only "Unfinished match" when the match isn\'t among the recent ones', async () => {
 		await mount(aStatus('match_found', { current_match_id: 7 }), {
 			recent: [aMatchSummary({ id: 3 })]
 		});
@@ -164,9 +164,9 @@ describe('the search part', () => {
 
 		await button('Play again: Tennis · Singles').click();
 
-		await expect.element(page.getByRole('alert')).toHaveTextContent(
-			"Couldn't start searching. Try again."
-		);
+		await expect
+			.element(page.getByRole('alert'))
+			.toHaveTextContent("Couldn't start searching. Try again.");
 		await expect.element(link('Find a match')).toBeVisible();
 	});
 
@@ -199,9 +199,11 @@ describe('the search part', () => {
 		changesTo('put', aStatus('searching', { ticket: aTicket({ queue: doubles }) }));
 
 		await expect.element(page.getByRole('heading', { name: 'Search paused' })).toBeVisible();
-		await expect.element(card()).toHaveTextContent(
-			'Your search for Tennis · Doubles paused because this page stopped checking in.'
-		);
+		await expect
+			.element(card())
+			.toHaveTextContent(
+				'Your search for Tennis · Doubles paused because this page stopped checking in.'
+			);
 		await button('Resume').click();
 
 		await expect.element(button('Cancel search')).toHaveFocus();
@@ -218,7 +220,9 @@ describe('the search part', () => {
 	it('still offers a search, more quietly, during an unfinished match', async () => {
 		await mount(aStatus('match_found', { current_match_id: 7 }), { recent: [aMatchSummary()] });
 		await expect.element(link('Find a match')).toBeVisible();
-		await expect.element(page.getByRole('heading', { name: 'Ready to play?' })).not.toBeInTheDocument();
+		await expect
+			.element(page.getByRole('heading', { name: 'Ready to play?' }))
+			.not.toBeInTheDocument();
 		await expect.element(button('Play again: Tennis · Singles')).not.toBeInTheDocument();
 	});
 

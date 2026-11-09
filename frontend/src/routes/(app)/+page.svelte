@@ -52,7 +52,7 @@
 	<section aria-labelledby="home-games" class="space-y-3">
 		<h2 id="home-games" class="text-lg font-semibold">Your games</h2>
 		{#if rated.length > 0}
-			<ul class="grid gap-3 sm:grid-cols-2">
+			<ul class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 				{#each rated as game (game.id)}
 					<li>
 						<LinkCard href={href.gameStats(game.id)}>
@@ -105,7 +105,7 @@
 
 	<section aria-labelledby="home-explore" class="space-y-3">
 		<h2 id="home-explore" class="text-lg font-semibold">Explore</h2>
-		<ul class="grid gap-3 sm:grid-cols-3">
+		<ul class="grid grid-cols-1 gap-3 sm:grid-cols-3">
 			{#each explore as card (card.label)}
 				<li class="flex">
 					<LinkCard href={card.href} class="w-full">

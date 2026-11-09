@@ -1,5 +1,5 @@
 import { isHttpError, isRedirect } from '@sveltejs/kit';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import '../layout.css';
@@ -29,7 +29,13 @@ const loadHome = () => {
 	return { outcome, depends };
 };
 
-function show({ games = [aGame()], recent = [] }: { games?: GameOut[]; recent?: MatchSummaryOut[] }) {
+function show({
+	games = [aGame()],
+	recent = []
+}: {
+	games?: GameOut[];
+	recent?: MatchSummaryOut[];
+}) {
 	return render(Page, { data: { user: alice, games, recent }, params: {} });
 }
 
@@ -154,15 +160,18 @@ describe('Home', () => {
 	it('reflows on a narrow phone with large text', async () => {
 		await page.viewport(320, 640);
 		document.documentElement.style.fontSize = '200%';
+		onTestFinished(() => void (document.documentElement.style.fontSize = ''));
 		await show({
 			games: [aGame({ name: 'Extraordinarily long game name', my_rating: 1500 })],
 			recent: [aMatchSummary()]
 		});
 		const wide = [...document.body.querySelectorAll('*')]
 			.filter((el) => el.getBoundingClientRect().right > 321)
-			.map((el) => `${el.tagName}.${el.className} ${Math.round(el.getBoundingClientRect().right)}`);
+			.map(
+				(el) =>
+					`${el.tagName}.${el.className} ${Math.round(el.getBoundingClientRect().right)}`
+			);
 		expect(wide).toEqual([]);
 		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
-		document.documentElement.style.fontSize = '';
 	});
 });
