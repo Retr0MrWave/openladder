@@ -372,6 +372,25 @@ describe('signing out', () => {
 			.toHaveTextContent('Match found!');
 	});
 
+	it('closes when a new match turns up while it is open, and stays', async () => {
+		const api = server(aStatus('searching'));
+		api.on('post', LOGOUT, () => ok(undefined, 204));
+		await mount();
+
+		await signOut();
+		await expect.element(dialog()).toBeVisible();
+		api.on('post', HEARTBEAT, () => ok(aStatus('match_found', { current_match_id: 12 })));
+		queue.refresh();
+
+		await expect.element(dialog()).not.toBeInTheDocument();
+		await expect.element(menu()).toHaveFocus();
+		expect(api.calls('delete', TICKET)).toHaveLength(0);
+		expect(api.calls('post', LOGOUT)).toHaveLength(0);
+		await expect
+			.element(page.getByRole('region', { name: 'Matchmaking' }))
+			.toHaveTextContent('Match found!');
+	});
+
 	it('still signs out when stopping answers with the match that was already there', async () => {
 		const api = server(aStatus('searching', { current_match_id: 7 }));
 		api.leavesTo(aStatus('match_found', { current_match_id: 7 }));

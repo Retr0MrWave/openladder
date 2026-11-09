@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { UserOut } from '#lib/api/client.ts';
@@ -24,6 +25,14 @@
 		if (queue.phase === 'searching' || queue.phase === 'paused') confirming = true;
 		else void leaveApp();
 	}
+
+	// A match found while the question is open answers it: the user stays, and the shell shows
+	// the match. One that stopping reveals is handled by `stopAndSignOut`
+	onMount(() =>
+		queue.on('matched', ({ duringLeave }) => {
+			if (!duringLeave) confirming = false;
+		})
+	);
 
 	/** The dialog's confirm: it stays open, busy, until this settles. */
 	async function stopAndSignOut() {
