@@ -121,6 +121,10 @@
 	<div class={['space-y-3 p-4 md:p-5', showsMatch && 'border-t border-line']}>
 		{#if store.phase === 'unknown'}
 			<Skeleton class="h-28 w-full" />
+			<!-- The queue bar stays hidden until the first answer, so this is the only sign of trouble -->
+			{#if store.connection === 'retrying'}
+				<p class="text-sm text-ink-muted">Reconnecting…</p>
+			{/if}
 		{:else if store.phase === 'searching' && ticket}
 			<p class="text-5xl font-extrabold">
 				<Timer seconds={store.waitedSeconds ?? 0} />

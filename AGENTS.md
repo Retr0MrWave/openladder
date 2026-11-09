@@ -40,6 +40,34 @@ The frontend is being migrated to a SvelteKit SPA styled with Tailwind, backed
 by a Django Ninja JSON API. Check the GitHub issues before starting on
 anything in that area.
 
+In `frontend/src/`, `routes/(public)/` holds the sign-in pages and
+`routes/(app)/` every page behind the auth guard, inside the shell. Every
+route exists, as a stub until its issue replaces it. `lib/api/` is the
+generated client (`run()` in components and stores, `need()` in loads),
+`lib/ui/` the generic components, `lib/shell/` and `lib/home/` the shell and
+Home, `lib/stores/` the session and the live queue status, `lib/live/` polling
+and push, `lib/nav.ts` the typed links and `lib/testing/` the spec helpers.
+Each page area has its own folder (`lib/auth/`, `lib/play/`, `lib/match/`,
+`lib/stats/`). Rules for pages:
+
+- Change shared files (the folders above, `vite.config.ts`, `app.html`,
+  `layout.css`) only in a PR about them. Define a new shared piece locally,
+  with a unique name, and promote it in a follow-up.
+- No `fetch` outside `lib/api/`, no polling, refresh or retry timers outside
+  `lib/live/` and the live stores, no `{@html}` and no `localStorage`.
+- Link and navigate with `href.*()` from `lib/nav.ts` or `resolve()`.
+- Start loops from `onMount`, never from `$effect`. Components in `(app)` read
+  the user from `data.user`, never `session.user`.
+- Never put native `disabled` on a control that may have focus
+  (`aria-disabled` instead), move focus on purpose when an action swaps a
+  control out, and give forms with custom validation `novalidate`.
+- Stay within the browser baseline (Safari and iOS 16.4, Chrome 111,
+  Firefox 128): no `AbortSignal.any()` and no `popover`.
+- Every page renders `<PageTitle>`. Specs that call the API or import `$app/*`
+  are named `*.svelte.spec.ts`: only the browser project can run them.
+- The "Source code" link comes from `VITE_SOURCE_URL` at build time; a fork
+  that serves users must point it at its own source (AGPL section 13).
+
 ## Commands
 
 Always run Python through uv:

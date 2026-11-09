@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import '../../routes/layout.css';
@@ -6,7 +6,7 @@ import type { MatchmakingStatusOut, MatchSummaryOut } from '#lib/api/client.ts';
 import { QueueStore } from '#lib/stores/queue.svelte.ts';
 import { deferred, mockApi, networkError, ok } from '#lib/testing/api.ts';
 import { aMatchSummary, aQueueRef, aStatus, aTicket } from '#lib/testing/fixtures.ts';
-import { fakeEnv, fakeSource, flush } from '#lib/testing/live.ts';
+import { advance, fakeEnv, fakeSource, flush } from '#lib/testing/live.ts';
 import { toasts } from '#lib/ui/toast.svelte.ts';
 import StatusCard from './StatusCard.svelte';
 
@@ -111,6 +111,22 @@ describe('the search part', () => {
 		await expect.element(card()).toBeInTheDocument();
 		await expect.element(page.getByRole('button')).not.toBeInTheDocument();
 		await expect.element(page.getByRole('link')).not.toBeInTheDocument();
+		await expect.element(page.getByText('Reconnecting…')).not.toBeInTheDocument();
+	});
+
+	it("says it is reconnecting when the status can't be fetched", async () => {
+		vi.useFakeTimers();
+		onTestFinished(() => void vi.useRealTimers());
+		mockApi().on('get', STATUS, () => networkError());
+		const store = new QueueStore({ env: fakeEnv(), live: fakeSource() });
+		stores.push(store);
+		store.start();
+		await render(StatusCard, { recent: [], store });
+
+		await advance(4000);
+		expect(card().element().textContent).not.toContain('Reconnecting…');
+		await advance(1000); // the second failure in a row
+		expect(card().element().textContent).toContain('Reconnecting…');
 	});
 
 	it('offers a match, and the last queue again', async () => {
