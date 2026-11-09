@@ -11,7 +11,7 @@ import { session } from '#lib/stores/session.svelte.ts';
 import { deferred, mockApi, networkError, ok, problem } from '#lib/testing/api.ts';
 import { goto, invalidate } from '#lib/testing/app-navigation.ts';
 import { resetAppState, setPage } from '#lib/testing/app-state.svelte.ts';
-import { alice, aStatus } from '#lib/testing/fixtures.ts';
+import { alice, aQueueRef, aStatus, aTicket, aUser } from '#lib/testing/fixtures.ts';
 import { advance, flush, type FakeSource } from '#lib/testing/live.ts';
 import { toasts } from '#lib/ui/toast.svelte.ts';
 import Layout from './+layout.svelte';
@@ -265,6 +265,31 @@ describe('the shell', () => {
 			)
 			.toBeGreaterThan(56);
 		expect(document.documentElement.style.getPropertyValue('--ol-fixed-bottom')).toBe('0px');
+	});
+
+	it('reflows on a narrow phone with large text', async () => {
+		server(
+			aStatus('searching', { ticket: aTicket({ queue: aQueueRef({ name: 'Doubles' }) }) })
+		);
+		await page.viewport(320, 640);
+		document.documentElement.style.fontSize = '200%';
+		const user = aUser({ username: 'a-rather-long-username-indeed' });
+		session.signedIn(user);
+		const screen = await render(Layout, {
+			props: { data: { user }, params: {}, children: content }
+		});
+		await flush();
+		await expect.element(page.getByRole('region', { name: 'Matchmaking' })).toBeVisible();
+
+		const wide = [...screen.container.querySelectorAll('*')]
+			.filter((element) => element.getBoundingClientRect().right > 321)
+			.map((element) => `${element.tagName}.${element.getAttribute('class')}`);
+		expect(wide).toEqual([]);
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+
+		// Cancel goes below the search rather than squeezing it into a column of single words
+		const search = page.getByText(/^Searching · Tennis · Doubles/).element();
+		expect(search.getBoundingClientRect().width).toBeGreaterThan(200);
 	});
 
 	it('shows the user in the account menu, with a link to the source code', async () => {

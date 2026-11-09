@@ -79,7 +79,7 @@
 			>
 				<div class="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-1">
 					{#if found}<CircleCheck class="size-5 shrink-0" />{/if}
-					<p class="min-w-0 flex-1 font-semibold">
+					<p class="min-w-0 flex-1 basis-48 font-semibold">
 						{#if found}
 							Match found!{found.queue ? ` · ${queueLabel(found.queue)}` : ''}
 						{:else}
@@ -108,7 +108,7 @@
 				<div class="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-1">
 					<span class="size-2.5 shrink-0 rounded-full bg-accent motion-safe:animate-pulse"
 					></span>
-					<p class="min-w-0 flex-1">
+					<p class="min-w-0 flex-1 basis-48">
 						<span class="font-semibold">Searching</span> · <QueueLabel
 							queue={ticket.queue}
 						/>

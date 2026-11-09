@@ -14,7 +14,7 @@
 </script>
 
 <header class="border-b border-line bg-surface">
-	<div class="mx-auto flex min-h-14 max-w-5xl items-center gap-4 px-4 md:px-6">
+	<div class="mx-auto flex min-h-14 max-w-5xl flex-wrap items-center gap-x-4 px-4 md:px-6">
 		<a href={href.home()} class="inline-flex min-h-11 items-center text-xl">
 			<Wordmark />
 		</a>

@@ -52,7 +52,7 @@
 
 <Dropdown label="{user.username}, account menu" bind:triggerRef={menuButton}>
 	{#snippet trigger()}
-		<span class="max-w-32 truncate">{user.username}</span>
+		<span class="max-w-[min(8rem,30vw)] truncate">{user.username}</span>
 	{/snippet}
 	{#snippet panel(close)}
 		<p class="px-3 py-2 text-sm text-ink-muted">
