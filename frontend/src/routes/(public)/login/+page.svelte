@@ -1,15 +1,20 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { messages } from '#lib/api/messages.ts';
-	import { safeNext } from '#lib/nav.ts';
+	import LoginForm from '#lib/auth/LoginForm.svelte';
+	import { href, safeNext } from '#lib/nav.ts';
 	import Alert from '#lib/ui/Alert.svelte';
 
-	// A stand-in until the sign-in form exists: the admin's login sets the same session cookie,
-	// and its `next` brings the user back here
-	const next = $derived(safeNext(page.url.searchParams.get('next')));
-	const adminLogin = $derived(`/admin/login/?${new URLSearchParams({ next })}`);
-	const expired = $derived(page.url.searchParams.get('reason') === 'expired');
-	const signedOut = $derived(page.url.searchParams.has('signed_out'));
+	const query = $derived(page.url.searchParams);
+	const next = $derived(query.get('next') || null);
+	const expired = $derived(query.get('reason') === 'expired');
+	const signedOut = $derived(query.has('signed_out'));
+
+	/** `next` for the link to registration, once it is known to be safe; Home needs none. */
+	const keptNext = $derived.by(() => {
+		const path = safeNext(next);
+		return path === href.home() ? undefined : path;
+	});
 </script>
 
 <svelte:head>
@@ -18,18 +23,24 @@
 
 <div class="space-y-4">
 	<h1 tabindex="-1" class="text-2xl font-bold tracking-tight">Sign in</h1>
+
 	{#if expired}
 		<Alert tone="warning">{messages.unauthorized}</Alert>
+	{:else if next}
+		<Alert tone="accent">Please sign in to continue.</Alert>
 	{:else if signedOut}
-		<Alert tone="success">You've signed out.</Alert>
+		<Alert tone="success">
+			Thanks for playing, see you later! <span aria-hidden="true">👋</span>
+		</Alert>
 	{/if}
+
+	<LoginForm {next} />
+
 	<p class="text-ink-muted">
-		Sign-in is coming soon. For now, sign in at
-		<!-- A Django page, not a route of this app, so the browser loads it -->
-		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-		<a class="text-accent underline underline-offset-2" href={adminLogin} data-sveltekit-reload
-			>/admin/login/</a
+		Don't have an account?
+		<a
+			class="inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-2"
+			href={href.register(keptNext)}>Create one</a
 		>
-		with a staff account, then come back.
 	</p>
 </div>
