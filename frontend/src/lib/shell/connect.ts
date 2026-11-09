@@ -68,6 +68,8 @@ export function connectShell({ queue, session, env, live, refresh, wakeLock }: S
 				refresh();
 		}),
 		env.onWake(() => {
+			// Offline, the loads would only fail: coming back online is the wake that refreshes
+			if (!env.online()) return;
 			const now = performance.now();
 			if (now - lastWakeRefresh < WAKE_REFRESH_MS) return;
 			lastWakeRefresh = now;

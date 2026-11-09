@@ -7,13 +7,16 @@
 export interface LiveEnv {
 	visible(): boolean;
 	online(): boolean;
-	/** The tab became visible, the window got focus, or the browser came back online. */
+	/**
+	 * The tab became visible, the window got focus, or the browser came back online. Coming back
+	 * online always calls `fn`: a wake just before it, while still offline, may have failed.
+	 */
 	onWake(fn: () => void): () => void;
 	/** The tab was hidden. */
 	onHide(fn: () => void): () => void;
 }
 
-/** Focus and visibility often change together; one wake within this window is enough. */
+/** Focus and visibility often change together; one wake for them within this window is enough. */
 export const WAKE_DEDUPE_MS = 1000;
 
 function listen(target: EventTarget, type: string, fn: () => void) {
@@ -37,7 +40,8 @@ export const browserEnv: LiveEnv = {
 				if (document.visibilityState === 'visible') wake();
 			}),
 			listen(window, 'focus', wake),
-			listen(window, 'online', wake)
+			// Never de-duplicated: a loop parked by an offline wake waits for this one
+			listen(window, 'online', fn)
 		];
 		return () => offs.forEach((off) => off());
 	},

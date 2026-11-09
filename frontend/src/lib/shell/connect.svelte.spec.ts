@@ -131,6 +131,18 @@ describe('connectShell', () => {
 		expect(refresh).toHaveBeenCalledTimes(2);
 	});
 
+	it('refreshes when back online, not on a wake while offline', async () => {
+		const { env, refresh } = setup();
+		await advance(WAKE_REFRESH_MS);
+		env.goOffline();
+		env.focus();
+		expect(refresh).not.toHaveBeenCalled();
+
+		await advance(500);
+		env.goOnline();
+		expect(refresh).toHaveBeenCalledOnce();
+	});
+
 	it('refreshes when push says the current match changed, and only then', async () => {
 		const { live, refresh } = setup(aStatus('match_found', { current_match_id: 12 }));
 		await flush();
