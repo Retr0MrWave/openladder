@@ -1,4 +1,6 @@
 <script lang="ts" module>
+	import { formatTeamSizes } from '#lib/format.ts';
+
 	/** "2 v 2 · 4 players": the format, and how many people one match needs. */
 	export function queueFormat(teamSizes: readonly number[]): string {
 		const players = teamSizes.reduce((sum, size) => sum + size, 0);
@@ -10,7 +12,6 @@
 	import { online } from 'svelte/reactivity/window';
 	import type { MatchmakingStatusOut, QueueOut } from '#lib/api/client.ts';
 	import type { ApiResult } from '#lib/api/result.ts';
-	import { formatTeamSizes } from '#lib/format.ts';
 	import { queue as appQueue, type QueueStore } from '#lib/stores/queue.svelte.ts';
 	import Alert from '#lib/ui/Alert.svelte';
 	import { announce } from '#lib/ui/announce.svelte.ts';

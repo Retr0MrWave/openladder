@@ -23,7 +23,7 @@
 
 	let { game, store = appQueue, offline }: Props = $props();
 
-	/** A queue was deleted after the page loaded. It stays said after the page reloads without it. */
+	/** A queue was deleted after the page loaded. The alert stays when the reload removes its card. */
 	let gone = $state(false);
 
 	const currentMatchId = $derived(store.currentMatchId);
