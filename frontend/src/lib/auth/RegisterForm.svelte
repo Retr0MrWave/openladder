@@ -52,6 +52,12 @@
 		if (first) inputs[first]?.focus();
 	}
 
+	/** The password is sent once, so the confirmation is only ever checked here. */
+	function confirmErrors(): string[] {
+		if (!confirm) return ['Enter the password again'];
+		return confirm === password ? [] : ["Passwords don't match"];
+	}
+
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		if (busy) return;
@@ -61,11 +67,7 @@
 		errors = {
 			username: name ? [] : ['Enter a username'],
 			password: password ? [] : ['Enter a password'],
-			confirm: !confirm
-				? ['Enter the password again']
-				: confirm !== password
-					? ["Passwords don't match"]
-					: []
+			confirm: confirmErrors()
 		};
 		problem = null;
 		if (Object.values(errors).some((messages) => messages.length > 0)) return focusInvalid();
