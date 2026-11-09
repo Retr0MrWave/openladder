@@ -52,9 +52,11 @@
 			</p>
 			<a
 				href={href.gameStats(game.id)}
-				class="inline-flex min-h-11 items-center gap-1 font-semibold text-accent"
+				class="inline-flex min-h-11 max-w-full items-center gap-1 font-semibold text-accent"
 			>
-				Stats for {game.name}<ChevronRight class="size-5 shrink-0" />
+				<span class="min-w-0">Stats for {game.name}</span><ChevronRight
+					class="size-5 shrink-0"
+				/>
 			</a>
 		</div>
 	</div>

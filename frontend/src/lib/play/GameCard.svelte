@@ -27,7 +27,8 @@
 		<GameIcon icon={game.icon} name={game.name} />
 		<div class="min-w-0 flex-1 space-y-1">
 			<p class="flex flex-wrap items-center gap-x-2 gap-y-1">
-				<span class="text-lg font-semibold">{game.name}</span>
+				<!-- min-w-0, so a long name wraps instead of widening the page -->
+				<span class="min-w-0 text-lg font-semibold">{game.name}</span>
 				{#if search === 'active'}
 					<Badge tone="accent">Searching</Badge>
 				{:else if search === 'paused'}
