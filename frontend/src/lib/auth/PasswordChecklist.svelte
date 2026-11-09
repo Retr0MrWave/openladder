@@ -13,9 +13,10 @@
 
 	const rules = $derived(checkPassword(password));
 
-	// The icons show whether each rule is met; screen readers hear it
-	const DONE = ', done.';
-	const NOT_YET = ', not yet.';
+	// The icons show whether each rule is met; screen readers hear it. The text starts with a space:
+	// Chrome's accessible descriptions add one before the hidden text anyway, but `textContent` doesn't
+	const DONE = ' (done).';
+	const NOT_YET = ' (not yet).';
 </script>
 
 <!-- Advice only, so ticking a rule while typing is never announced -->

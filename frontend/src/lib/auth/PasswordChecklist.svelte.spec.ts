@@ -12,26 +12,27 @@ describe('PasswordChecklist', () => {
 		await render(PasswordChecklist, { password: '', id: 'rules' });
 
 		expect(items().elements()).toHaveLength(3);
-		await expect.element(items().nth(0)).toHaveTextContent('At least 8 characters, not yet.');
-		await expect.element(items().nth(1)).toHaveTextContent('Contains a number, not yet.');
+		await expect.element(items().nth(0)).toHaveTextContent('At least 8 characters (not yet).');
+		await expect.element(items().nth(1)).toHaveTextContent('Contains a number (not yet).');
 		await expect
 			.element(items().nth(2))
-			.toHaveTextContent('Contains a capital letter, not yet.');
+			.toHaveTextContent('Contains a capital letter (not yet).');
 	});
 
 	it('ticks each rule as the password meets it', async () => {
 		const props = $state({ password: 'tennis', id: 'rules' });
 		await render(PasswordChecklist, props);
-		await expect.element(items().nth(1)).toHaveTextContent('Contains a number, not yet.');
+		await expect.element(items().nth(1)).toHaveTextContent('Contains a number (not yet).');
 
 		props.password = 'tennis4';
 		await tick();
-		await expect.element(items().nth(1)).toHaveTextContent('Contains a number, done.');
-		await expect.element(items().nth(0)).toHaveTextContent('At least 8 characters, not yet.');
+		await expect.element(items().nth(1)).toHaveTextContent('Contains a number (done).');
+		await expect.element(items().nth(0)).toHaveTextContent('At least 8 characters (not yet).');
 
 		props.password = 'Tennis4ever';
 		await tick();
-		for (const item of items().all()) await expect.element(item).toHaveTextContent(/, done\.$/);
+		for (const item of items().all())
+			await expect.element(item).toHaveTextContent(/ \(done\)\.$/);
 	});
 
 	it('never shows the state by colour alone', async () => {
