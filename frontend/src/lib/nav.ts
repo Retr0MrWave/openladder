@@ -70,6 +70,8 @@ export function safeNext(raw: string | null, origin = location.origin): Resolved
 		return href.home();
 	}
 	if (url.origin !== origin) return href.home();
+	// Parsing collapses dot segments, so `/.//host` comes out as `//host`: check what is returned
+	if (url.pathname.startsWith('//')) return href.home();
 	if (OFF_LIMITS.some((prefix) => isUnder(url.pathname, prefix))) return href.home();
 	return (url.pathname + url.search + url.hash) as ResolvedPathname;
 }

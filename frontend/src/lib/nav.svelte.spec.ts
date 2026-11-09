@@ -54,7 +54,8 @@ describe('safeNext', () => {
 		['/no/such/page?x=1', '/no/such/page?x=1'],
 		['/stats/2?page=3#me', '/stats/2?page=3#me'],
 		['/', '/'],
-		['/loginx', '/loginx']
+		['/loginx', '/loginx'],
+		['/x/../play', '/play']
 	])('keeps the app path %s', (raw, expected) => {
 		expect(safeNext(raw, ORIGIN)).toBe(expected);
 	});
@@ -64,6 +65,11 @@ describe('safeNext', () => {
 		'//evil.example/path',
 		'/\\evil.example',
 		'/\t/evil.example',
+		'/.//evil.example',
+		'/x/..//evil.example',
+		'/./\\evil.example',
+		'/%2e//evil.example',
+		'/x/%2E%2E//evil.example/path?q=1',
 		'https://evil.example/x',
 		`${ORIGIN}/play`,
 		'javascript:alert(1)',

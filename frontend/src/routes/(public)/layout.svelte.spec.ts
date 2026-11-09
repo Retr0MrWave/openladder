@@ -47,6 +47,7 @@ describe('the sign-in pages', () => {
 	it.each([
 		['/login', '/'],
 		['/login?next=%2F%2Fevil.example', '/'],
+		['/login?next=%2F.%2F%2Fevil.example', '/'],
 		['/register?next=%2Flogin', '/']
 	])('never send a signed-in user off the app or back here (%s)', async (path, location) => {
 		session.signedIn(alice);
