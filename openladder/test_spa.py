@@ -213,6 +213,11 @@ class MissingBuildTests(SpaTestCase):
         self.assertEqual(len(logs.records), 1)
         self.assertIn(str(self.root), logs.output[0])
 
+    def test_missing_build_with_autorefresh(self):
+        with self.settings(WHITENOISE_AUTOREFRESH=True), self.assertLogs("openladder.spa", "ERROR"):
+            response = Client().get("/play")
+        self.assertContains(response, "pnpm --dir frontend build", status_code=503)
+
 
 class RebuildTests(SpaTestCase):
     def rebuild(self, marker: str) -> None:

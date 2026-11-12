@@ -138,7 +138,7 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = "static/"
-# `collectstatic` fills it with the admin's and the API docs' files
+# `collectstatic` fills it; WhiteNoise serves it at STATIC_URL
 STATIC_ROOT = BASE_DIR / "static"
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},

@@ -26,8 +26,8 @@ from django.views.decorators.http import condition, require_safe
 
 logger = logging.getLogger(__name__)
 
-# First path segments the app never handles. Keep in sync with
-# frontend/vite.config.ts's dev proxy.
+# First path segments the app never handles. frontend/vite.config.ts's dev
+# proxy sends the ones Django answers in development to Django: keep both in sync.
 RESERVED = ("api", "admin", "static", "ws", "_app", "healthz", "__debug__")
 SPA_PATH = rf"^(?!(?:{'|'.join(map(re.escape, RESERVED))})(?:/|$))(?!.*\.[A-Za-z0-9]+$)"
 
