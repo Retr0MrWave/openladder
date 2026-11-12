@@ -1,10 +1,16 @@
 <script lang="ts">
+	import QueuePicker from '#lib/play/QueuePicker.svelte';
 	import PageTitle from '#lib/shell/PageTitle.svelte';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 </script>
 
-<PageTitle text="Game" />
+<PageTitle text="Play {data.game.name}" />
 
-<div class="mx-auto max-w-3xl space-y-2">
-	<h1 tabindex="-1" class="text-2xl font-bold tracking-tight md:text-3xl">Game</h1>
-	<p class="text-ink-muted">Coming soon.</p>
+<div class="mx-auto max-w-3xl">
+	<!-- Kit keeps this page when only the game changes: a new picker forgets the last one's state -->
+	{#key data.game.id}
+		<QueuePicker game={data.game} />
+	{/key}
 </div>
