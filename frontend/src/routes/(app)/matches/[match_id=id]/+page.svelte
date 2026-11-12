@@ -1,10 +1,12 @@
 <script lang="ts">
-	import PageTitle from '#lib/shell/PageTitle.svelte';
+	import MatchRoomView from '#lib/match/MatchRoomView.svelte';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 </script>
 
-<PageTitle text="Match" />
-
-<div class="mx-auto max-w-3xl space-y-2">
-	<h1 tabindex="-1" class="text-2xl font-bold tracking-tight md:text-3xl">Match</h1>
-	<p class="text-ink-muted">Coming soon.</p>
-</div>
+<!-- Kit keeps this page when only the id changes. Everything that belongs to one match lives in
+	the view, which the key re-creates; it also renders the page title, which follows the match -->
+{#key data.match.id}
+	<MatchRoomView initial={data.match} user={data.user} />
+{/key}
