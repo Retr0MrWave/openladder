@@ -1,5 +1,3 @@
-from django.conf import settings
-from django.conf.urls.static import static
 from django.contrib.auth import views as auth_views
 from django.urls import include, path
 from django.views.generic import RedirectView
@@ -24,4 +22,4 @@ urlpatterns = [
     path("matchmaking/found_match/", views.found_match),
     path("stats/", views.stats_home),
     path("stats/<int:game_id>/", views.game_stats),
-] + static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
+]
