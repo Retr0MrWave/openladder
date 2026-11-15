@@ -4,7 +4,7 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import '../../../layout.css';
 import { mockApi, networkError, ok, problem } from '#lib/testing/api.ts';
-import { aMatch, alice } from '#lib/testing/fixtures.ts';
+import { aMatch } from '#lib/testing/fixtures.ts';
 import Page from './+page.svelte';
 import { load } from './+page.ts';
 
@@ -52,7 +52,7 @@ describe('loading my current match', () => {
 
 describe('with no current match', () => {
 	it('says so, and offers to find one', async () => {
-		await render(Page, { data: { user: alice, match: null }, params: {} });
+		await render(Page);
 		await expect
 			.element(page.getByRole('heading', { level: 1 }))
 			.toHaveTextContent('Your match');

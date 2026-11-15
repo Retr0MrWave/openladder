@@ -27,7 +27,7 @@
 </script>
 
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { online } from 'svelte/reactivity/window';
 	import type { ApiClient, TeamScoreIn, UserOut } from '#lib/api/client.ts';
 	import { messages } from '#lib/api/messages.ts';
@@ -151,12 +151,20 @@
 			seedPartial(next);
 		}
 
-		const swapped = panelOf(prev) !== panelOf(next);
-		if (swapped) failure = null;
-		// A poll swapped the panel the viewer was in: don't let focus drop to <body>
-		if (swapped && cause === 'poll' && panel?.contains(document.activeElement)) {
-			void focusAfterSwap(heading);
-		}
+		if (panelOf(prev) !== panelOf(next)) failure = null;
+		if (cause === 'poll') keepFocus();
+	}
+
+	/**
+	 * A poll may remove the control the viewer is on: the panel's buttons when it swaps, or the
+	 * rename form when the match finishes. Focus then goes to the panel's heading, not <body>.
+	 */
+	function keepFocus() {
+		const active = document.activeElement;
+		if (!(active instanceof HTMLElement) || active === document.body) return;
+		void tick().then(() => {
+			if (!active.isConnected) void focusAfterSwap(heading);
+		});
 	}
 
 	onMount(() => {
@@ -238,6 +246,7 @@
 		waiting={room.busy !== null && room.busy !== 'rename'}
 		{unavailable}
 		onsave={(name) => room.rename(name)}
+		fallbackFocus={heading}
 	/>
 {/snippet}
 

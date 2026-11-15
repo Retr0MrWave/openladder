@@ -19,9 +19,18 @@
 		waiting?: boolean;
 		unavailable?: string;
 		onsave: (name: string) => Promise<ApiResult<MatchOut>>;
+		/** Takes focus when the editor has gone with the open match, such as after a 409. */
+		fallbackFocus?: () => HTMLElement | null;
 	};
 
-	let { name, loading = false, waiting = false, unavailable, onsave }: Props = $props();
+	let {
+		name,
+		loading = false,
+		waiting = false,
+		unavailable,
+		onsave,
+		fallbackFocus
+	}: Props = $props();
 
 	let editing = $state(false);
 	/** The name being typed. Polls never touch it. */
@@ -50,7 +59,7 @@
 
 	function close() {
 		editing = false;
-		void focusAfterSwap(() => pencil);
+		void focusAfterSwap(() => (pencil?.isConnected ? pencil : fallbackFocus?.()));
 	}
 
 	async function save(event: SubmitEvent) {

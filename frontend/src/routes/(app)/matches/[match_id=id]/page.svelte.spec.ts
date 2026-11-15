@@ -83,7 +83,9 @@ describe('the match page', () => {
 		await expect
 			.element(page.getByRole('heading', { level: 1 }))
 			.toHaveTextContent('Tennis · Singles');
-		await expect.element(page.getByRole('heading', { name: 'Report the result' })).toBeVisible();
+		await expect
+			.element(page.getByRole('heading', { name: 'Report the result' }))
+			.toBeVisible();
 		expect(document.title).toBe('Report score · Tennis · OpenLadder');
 	});
 

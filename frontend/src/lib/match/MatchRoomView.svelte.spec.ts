@@ -632,7 +632,18 @@ describe('renaming my team', () => {
 			.element(page.getByRole('status'))
 			.toHaveTextContent("The match has finished. Names can't change any more.");
 		await expect.element(textbox('Team name')).not.toBeInTheDocument();
-		await expect.element(heading('Final result')).toBeVisible();
+		await expect.element(heading('Final result')).toHaveFocus();
+	});
+
+	it('moves focus to the final result when a poll ends the match while I type', async () => {
+		const { answer, pollNow } = await mount(waiting);
+		await button('Rename your team').click();
+		await textbox('Team name').fill('Aces');
+		answer(ok(finished));
+		await pollNow();
+
+		await expect.element(textbox('Team name')).not.toBeInTheDocument();
+		await expect.element(heading('Final result')).toHaveFocus();
 	});
 
 	it('keeps my typing when the team is renamed elsewhere, and says so', async () => {
