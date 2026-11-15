@@ -167,6 +167,13 @@
 		});
 	}
 
+	// A notice sits above the panel's heading, where focus lands after a conflict, so screen
+	// readers would read past it: they hear each one once, like the room's other news
+	$effect(() => {
+		const text = notice?.text;
+		if (text) untrack(() => announce(text));
+	});
+
 	onMount(() => {
 		queue.acknowledge(room.match.id);
 		const offChange = room.onChange(changed);

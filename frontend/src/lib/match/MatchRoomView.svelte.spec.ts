@@ -396,6 +396,9 @@ describe('the draft', () => {
 			.toHaveTextContent(
 				'bob reported 11 – 7 while you were entering a result. You entered 11 – 6.'
 			);
+		expect(polite()).toEqual([
+			'bob reported 11 – 7 while you were entering a result. You entered 11 – 6.'
+		]);
 		await expect.element(heading('Is this result right?')).toHaveFocus();
 		await button('Confirm 11 – 7').click();
 		await expect.element(heading('Final result')).toBeVisible();
@@ -418,6 +421,9 @@ describe('confirming', () => {
 		await expect
 			.element(page.getByRole('status'))
 			.toHaveTextContent('The result changed to 7 – 11. Check it again before you confirm.');
+		expect(polite()).toEqual([
+			'The result changed to 7 – 11. Check it again before you confirm.'
+		]);
 		await expect.element(heading('Is this result right?')).toHaveFocus();
 		await expect.element(button('Confirm 7 – 11')).not.toHaveAttribute('aria-disabled');
 		expect(server.calls('post', CONFIRM)).toHaveLength(1);
