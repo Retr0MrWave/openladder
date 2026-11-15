@@ -124,7 +124,7 @@
 	</form>
 {:else}
 	<div class="flex min-w-0 items-center gap-1">
-		<h2 class="min-w-0 text-lg font-semibold wrap-break-word">{name}</h2>
+		<h2 class="min-w-0 text-lg font-semibold wrap-anywhere">{name}</h2>
 		<IconButton bind:ref={pencil} label="Rename your team" icon={Pencil} onclick={open} />
 	</div>
 {/if}

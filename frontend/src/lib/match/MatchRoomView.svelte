@@ -268,8 +268,8 @@
 		<section aria-label="Teams">
 			<div
 				class={match.teams.length === 2
-					? 'grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]'
-					: 'grid gap-3 md:grid-cols-3'}
+					? 'grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]'
+					: 'grid grid-cols-1 gap-3 md:grid-cols-3'}
 			>
 				{#each match.teams as team, i (team.index)}
 					{#if i === 1 && match.teams.length === 2}

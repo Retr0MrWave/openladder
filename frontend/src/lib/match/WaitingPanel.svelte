@@ -33,7 +33,7 @@
 	<h2 id={headingId} tabindex="-1" class="text-lg font-semibold">Waiting for confirmation</h2>
 	<div>
 		<p class="text-5xl font-extrabold tabular-nums">{line}</p>
-		<p class="mt-1 text-ink-muted">Waiting for: {waitingFor.join(', ')}</p>
+		<p class="mt-1 wrap-anywhere text-ink-muted">Waiting for: {waitingFor.join(', ')}</p>
 	</div>
 	<Button
 		bind:ref={button}

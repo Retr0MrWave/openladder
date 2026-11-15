@@ -25,13 +25,18 @@
 	const showsScore = $derived(status !== 'awaiting_scores' && team.score !== null);
 </script>
 
-<!-- A ring rather than a border colour, so it never fights the card's own border -->
-<Card class={['flex h-full flex-col gap-3', mine && 'ring-2 ring-accent']}>
+<!-- A ring rather than a border colour, so it never fights the card's own border. The group's
+	name stays while the heading is swapped for the rename form -->
+<Card
+	role="group"
+	aria-label={team.name}
+	class={['flex h-full flex-col gap-3', mine && 'ring-2 ring-accent']}
+>
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		{#if rename}
 			{@render rename()}
 		{:else}
-			<h2 class="min-w-0 text-lg font-semibold wrap-break-word">{team.name}</h2>
+			<h2 class="min-w-0 text-lg font-semibold wrap-anywhere">{team.name}</h2>
 		{/if}
 		{#if mine}<Badge tone="accent">Your team</Badge>{/if}
 	</div>
@@ -52,7 +57,7 @@
 	<ul class="space-y-2">
 		{#each team.players as player (player.user.id)}
 			<li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-				<span class="min-w-0 font-medium wrap-break-word">
+				<span class="min-w-0 font-medium wrap-anywhere">
 					{player.user.username}
 					{#if player.user.id === me}<span class="font-normal text-ink-muted">(you)</span
 						>{/if}

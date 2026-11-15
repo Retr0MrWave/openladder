@@ -90,7 +90,7 @@
 			<ScoreInput
 				label="{team.name} score"
 				bind:value={() => draft[team.index] ?? '', (value) => (draft[team.index] = value)}
-				bind:ref={inputs[i]}
+				bind:ref={() => inputs[i] ?? null, (element) => (inputs[i] = element)}
 				errors={errors[team.index]}
 				last={i === teams.length - 1}
 				onnext={() => inputs[i + 1]?.focus()}

@@ -54,7 +54,7 @@
 			</p>
 		{/key}
 		{#if confirmedBy.length > 0}
-			<p class="mt-1 text-ink-muted">Confirmed by {confirmedBy.join(', ')}</p>
+			<p class="mt-1 wrap-anywhere text-ink-muted">Confirmed by {confirmedBy.join(', ')}</p>
 		{/if}
 	</div>
 	<div class="flex flex-wrap items-start gap-3">

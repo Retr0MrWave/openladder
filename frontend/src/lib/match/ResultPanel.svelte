@@ -61,27 +61,39 @@
 		<span class="text-5xl font-extrabold tabular-nums">{line}</span>
 	</p>
 
-	<table class="w-full text-left">
+	<!-- Stacked two-line rows below md, as every table but the leaderboard. The explicit roles keep
+		the table semantics, which Safari drops when the display changes -->
+	<table role="table" class="w-full text-left max-md:block">
 		<caption class="sr-only">Rating changes</caption>
-		<thead class="text-sm text-ink-muted">
-			<tr>
-				<th scope="col" class="py-1 pr-3 font-medium">Player</th>
-				<th scope="col" class="py-1 pr-3 text-right font-medium">Rating</th>
-				<th scope="col" class="py-1 text-right font-medium">Change</th>
+		<thead role="rowgroup" class="text-sm text-ink-muted max-md:sr-only">
+			<tr role="row">
+				<th role="columnheader" scope="col" class="py-1 pr-3 font-medium">Player</th>
+				<th role="columnheader" scope="col" class="py-1 pr-3 text-right font-medium">
+					Rating
+				</th>
+				<th role="columnheader" scope="col" class="py-1 text-right font-medium">Change</th>
 			</tr>
 		</thead>
-		<tbody>
+		<tbody role="rowgroup" class="max-md:block">
 			{#each players as player (player.user.id)}
 				{@const isMe = player.user.id === me}
 				<tr
+					role="row"
 					aria-current={isMe ? 'true' : undefined}
-					class={['border-t border-line', isMe && 'bg-accent-soft']}
+					class={[
+						'border-t border-line max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:px-1 max-md:py-2',
+						isMe && 'bg-accent-soft'
+					]}
 				>
-					<th scope="row" class="py-2 pr-3 pl-1 font-medium wrap-break-word">
+					<th
+						role="rowheader"
+						scope="row"
+						class="py-2 pr-3 pl-1 font-medium wrap-anywhere max-md:basis-full max-md:p-0"
+					>
 						{player.user.username}
 						{#if isMe}<span class="font-normal text-ink-muted">(you)</span>{/if}
 					</th>
-					<td class="py-2 pr-3 text-right">
+					<td role="cell" class="py-2 pr-3 text-right max-md:p-0 max-md:text-left">
 						{#if player.rating_after === null}
 							<span class="text-ink-muted">
 								<span aria-hidden="true">—</span><span class="sr-only"
@@ -95,8 +107,9 @@
 							/>
 						{/if}
 					</td>
-					<td class="py-2 pr-1 text-right"><RatingDelta value={player.rating_delta} /></td
-					>
+					<td role="cell" class="py-2 pr-1 text-right max-md:p-0">
+						<RatingDelta value={player.rating_delta} />
+					</td>
 				</tr>
 			{/each}
 		</tbody>
