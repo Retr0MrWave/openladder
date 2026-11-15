@@ -13,6 +13,8 @@ from pathlib import Path
 
 import environ
 
+from openladder.static_headers import add_headers
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 env = environ.Env()
@@ -37,6 +39,8 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
+    # Before staticfiles, so runserver leaves /static/ to WhiteNoise, as in production
+    "whitenoise.runserver_nostatic",
     "django.contrib.staticfiles",
     # Serves the API docs' assets locally instead of from a CDN
     "ninja",
@@ -45,6 +49,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Right after SecurityMiddleware: files get its headers and skip the rest of the stack
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -132,7 +138,38 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = "static/"
+# `collectstatic` fills it; WhiteNoise serves it at STATIC_URL
 STATIC_ROOT = BASE_DIR / "static"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    # gzip and brotli copies at collectstatic time; no hashed names, so tests need no collectstatic
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
+
+# The SvelteKit build (`pnpm --dir frontend build`). WhiteNoise serves its files
+# from the site root; openladder.spa answers the app's own routes with its 200.html.
+SPA_ROOT = BASE_DIR / "frontend" / "build"
+WHITENOISE_ROOT = SPA_ROOT
+# Vite content-hashes these names: cache them forever
+WHITENOISE_IMMUTABLE_FILE_TEST = r"^/_app/immutable/"
+WHITENOISE_ADD_HEADERS_FUNCTION = add_headers
+
+
+# HTTPS
+# https://docs.djangoproject.com/en/6.1/topics/security/#ssl-https
+
+# Behind a TLS proxy every request is HTTPS (uvicorn applies a trusted proxy's
+# X-Forwarded-Proto; docs/deployment.md). Turn off only to try a production
+# build on http://localhost.
+HTTPS = env.bool("DJANGO_HTTPS", default=not DEBUG)
+if HTTPS:
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = env.int("DJANGO_HSTS_SECONDS", default=60 * 60 * 24 * 365)
+# includeSubDomains and preload are the domain owner's call (OpenLadder may run
+# on a subdomain of a site that serves plain HTTP elsewhere), so they stay off
+# and their reminders are silenced
+SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/6.1/ref/settings/#default-auto-field

@@ -1,5 +1,3 @@
-from django.conf import settings
-from django.conf.urls.static import static
 from django.urls import path
 
 from matchmaking import api_views
@@ -18,4 +16,4 @@ urlpatterns = [
     path("mm/set_match_team_name/", api_views.set_match_team_name),
     path("mm/set_match_score/", api_views.set_match_score),
     path("mm/set_score_confirmed/", api_views.set_score_confirmed),
-] + static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
+]

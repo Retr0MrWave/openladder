@@ -14,6 +14,8 @@ dependencies = [
     "django-environ>=0.14.0",
     "django-ninja>=1.7.1",
     "openskill==6.2.0",
+    "uvicorn[standard]>=0.54.0",
+    "whitenoise[brotli]>=6.12.0",
 ]
 
 [tool.uv]
@@ -55,6 +57,9 @@ filterwarnings = [
     # Django has to guess which time zone a naive datetime is in (#20). This
     # also covers the migrations that build the test database.
     "error:DateTimeField .* received a naive datetime:RuntimeWarning",
+    # Tests run without a frontend build or collectstatic; the deploy checks
+    # catch missing directories in production
+    "ignore:No directory at:UserWarning",
 ]
 
 [tool.coverage.run]
