@@ -697,9 +697,11 @@ describe('large text on a narrow phone', () => {
 				'A team with a very long name indeed'
 			)
 		);
-		// Visually hidden content (the table's column headers on phones) is clipped to 1 px
+		// Visually hidden content (the table's column headers on phones) sits in a 1 px clip
+		const clipped = (el: Element | null): boolean =>
+			el !== null && (el.getBoundingClientRect().width <= 1 || clipped(el.parentElement));
 		const wide = [...document.body.querySelectorAll('*')]
-			.filter((el) => !el.closest('.sr-only') && el.getBoundingClientRect().right > 321)
+			.filter((el) => el.getBoundingClientRect().right > 321 && !clipped(el))
 			.map(
 				(el) =>
 					`${el.tagName}.${el.className} ${Math.round(el.getBoundingClientRect().right)}`

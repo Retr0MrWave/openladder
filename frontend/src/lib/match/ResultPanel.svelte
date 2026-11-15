@@ -61,8 +61,9 @@
 		<span class="text-5xl font-extrabold tabular-nums">{line}</span>
 	</p>
 
-	<!-- Stacked two-line rows below md, as every table but the leaderboard. The explicit roles keep
-		the table semantics, which Safari drops when the display changes -->
+	<!-- Stacked two-line rows below md, as every table but the leaderboard. The roles only look
+		redundant: Safari drops a table's semantics when its display changes, and they keep them -->
+	<!-- svelte-ignore a11y_no_redundant_roles -->
 	<table role="table" class="w-full text-left max-md:block">
 		<caption class="sr-only">Rating changes</caption>
 		<thead role="rowgroup" class="text-sm text-ink-muted max-md:sr-only">
