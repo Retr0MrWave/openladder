@@ -1,9 +1,10 @@
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
 from matchmaking.api.testing import make_queue, make_user
-from matchmaking.models import Game, Icon, Queue, Ticket
+from matchmaking.models import Game, Icon, Match, Queue, Score, Ticket
 from matchmaking.validators import validate_match_format
 
 VALID_FORMATS = [[1, 1], [2, 2], [1, 2], [1, 1, 1], [3, 2, 1]]
@@ -94,6 +95,23 @@ class IconTests(TestCase):
                 row.full_clean()
             [error] = caught.exception.error_dict["icon"]
             self.assertEqual(error.code, "invalid_choice")
+
+
+class ScoreTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.match = Match.objects.create(queue=make_queue(), timestamp=timezone.now())
+        cls.alice = make_user("alice")
+
+    def test_no_team_name_by_default(self):
+        score = Score.objects.create(match=self.match, user=self.alice, team=0)
+        score.full_clean()
+        self.assertEqual(Score.objects.get(pk=score.pk).team_name, "")
+
+    def test_team_name_is_never_null(self):
+        # A blank name is "", the one empty value
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Score.objects.create(match=self.match, user=self.alice, team=0, team_name=None)
 
 
 class TicketTests(TestCase):

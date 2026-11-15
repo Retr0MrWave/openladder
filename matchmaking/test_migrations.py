@@ -3,6 +3,7 @@
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
+from django.utils import timezone
 
 APP = "matchmaking"
 
@@ -138,4 +139,36 @@ class IconMigrationTests(MigrationTestCase):
         queues = apps.get_model(APP, "Queue").objects
         self.assertEqual(
             dict(queues.values_list("queue_name", "icon")), {"Blitz": "", "Doubles": "group"}
+        )
+
+
+class TeamNameMigrationTests(MigrationTestCase):
+    before = "0018_icons_from_ids"
+    after = "0019_score_team_name_not_null"
+
+    def test_null_names_become_blank(self):
+        apps = self.migrate(self.before)
+        users = apps.get_model("auth", "User").objects
+        alice = users.create(username="alice")
+        bob = users.create(username="bob")
+        game = apps.get_model(APP, "Game").objects.create(game_name="Tennis")
+        queue = apps.get_model(APP, "Queue").objects.create(
+            game=game, queue_name="Singles", match_format=[1, 1]
+        )
+        match = apps.get_model(APP, "Match").objects.create(queue=queue, timestamp=timezone.now())
+        scores = apps.get_model(APP, "Score").objects
+        scores.create(match=match, user=alice, team=0, team_name=None)
+        scores.create(match=match, user=bob, team=1, team_name="Aces")
+
+        # Django fills the NULLs from the field's new default
+        apps = self.migrate(self.after)
+        scores = apps.get_model(APP, "Score").objects
+        self.assertEqual(
+            dict(scores.values_list("user__username", "team_name")), {"alice": "", "bob": "Aces"}
+        )
+
+        # Backwards, the names stay as they are
+        scores = self.migrate(self.before).get_model(APP, "Score").objects
+        self.assertEqual(
+            dict(scores.values_list("user__username", "team_name")), {"alice": "", "bob": "Aces"}
         )
