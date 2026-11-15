@@ -372,10 +372,10 @@ class RegisterTests(AuthTestCase):
         )
         no_uppercase = (
             PASSWORD_LOC,
-            "Password must contain a capital letter",
+            "Password must contain a capital letter.",
             "password_no_uppercase",
         )
-        no_digit = (PASSWORD_LOC, "Password must contain a number", "password_no_digit")
+        no_digit = (PASSWORD_LOC, "Password must contain a number.", "password_no_digit")
 
         for password, errors in [
             ("Short-1", [too_short]),
@@ -415,7 +415,7 @@ class RegisterTests(AuthTestCase):
                 "This password is too short. It must contain at least 8 characters.",
                 "password_too_short",
             ),
-            (PASSWORD_LOC, "Password must contain a capital letter", "password_no_uppercase"),
+            (PASSWORD_LOC, "Password must contain a capital letter.", "password_no_uppercase"),
         )
 
     def test_username_taken(self):
@@ -573,8 +573,8 @@ class CustomPasswordValidatorTests(TestCase):
         self.assertEqual(
             [(error.message, error.code) for error in caught.exception.error_list],
             [
-                ("Password must contain a capital letter", "password_no_uppercase"),
-                ("Password must contain a number", "password_no_digit"),
+                ("Password must contain a capital letter.", "password_no_uppercase"),
+                ("Password must contain a number.", "password_no_digit"),
             ],
         )
 
