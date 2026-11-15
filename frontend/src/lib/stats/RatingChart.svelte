@@ -14,11 +14,11 @@
 		MARGIN,
 		MAX_DOTS,
 		nearestIndex,
+		needsYear,
 		pointDate,
 		pointLabel,
 		shortDate,
 		showsStart,
-		spansYears,
 		START_RATING
 	} from './chart';
 
@@ -44,7 +44,7 @@
 
 	const ratings = $derived(points.map((point) => point.rating));
 	const scales = $derived(chartScales(ratings, width, height));
-	const withYear = $derived(spansYears(points));
+	const withYear = $derived(needsYear(points));
 	const summary = $derived(chartSummary(points, gameName));
 	const plotRight = $derived(width - MARGIN.right);
 	const activeIndex = $derived(points.findIndex((point) => point.match_id === activeId));
@@ -237,19 +237,25 @@
 			>
 				Show as table
 			</summary>
-			<div class="overflow-x-auto">
+			<!-- Positioned, so the sr-only texts inside scroll with it instead of widening the page -->
+			<div class="relative overflow-x-auto">
 				<table class="w-full text-sm">
 					<caption class="sr-only">Your rating after each match in {gameName}</caption>
 					<thead class="text-ink-muted">
 						<tr class="border-b border-line">
-							<th scope="col" class="py-2 pr-3 text-right font-medium">
+							<th scope="col" class="py-2 pr-2 text-right font-medium sm:pr-3">
 								<span aria-hidden="true">#</span><span class="sr-only"
 									>Match number</span
 								>
 							</th>
-							<th scope="col" class="py-2 pr-3 text-left font-medium">Date</th>
-							<th scope="col" class="py-2 pr-3 text-right font-medium">Rating</th>
-							<th scope="col" class="py-2 pr-3 text-right font-medium">Change</th>
+							<th scope="col" class="py-2 pr-2 text-left font-medium sm:pr-3">Date</th
+							>
+							<th scope="col" class="py-2 pr-2 text-right font-medium sm:pr-3"
+								>Rating</th
+							>
+							<th scope="col" class="py-2 pr-2 text-right font-medium sm:pr-3"
+								>Change</th
+							>
 							<th scope="col" class="py-2 text-left font-medium">
 								<span class="sr-only">Link</span>
 							</th>
@@ -258,13 +264,16 @@
 					<tbody>
 						{#each points as point, index (point.match_id)}
 							<tr class="border-b border-line last:border-0">
-								<th scope="row" class="pr-3 text-right font-normal tabular-nums">
+								<th
+									scope="row"
+									class="pr-2 text-right font-normal tabular-nums sm:pr-3"
+								>
 									{index + 1}
 								</th>
-								<td class="pr-3 whitespace-nowrap"
-									>{shortDate(pointDate(point), true)}</td
+								<td class="pr-2 whitespace-nowrap sm:pr-3"
+									>{shortDate(pointDate(point), withYear)}</td
 								>
-								<td class="pr-3 text-right">
+								<td class="pr-2 text-right sm:pr-3">
 									<span
 										class="inline-flex flex-wrap items-center justify-end gap-x-2"
 									>
@@ -276,7 +285,7 @@
 										>
 									</span>
 								</td>
-								<td class="pr-3 text-right"
+								<td class="pr-2 text-right sm:pr-3"
 									><RatingDelta value={point.rating_delta} /></td
 								>
 								<td>

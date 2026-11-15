@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { aRatingHistory } from '#lib/testing/fixtures.ts';
 import {
 	areaPath,
 	chartScales,
@@ -7,12 +6,12 @@ import {
 	linePath,
 	MARGIN,
 	nearestIndex,
+	needsYear,
 	pointDate,
 	pointLabel,
 	ratingAxis,
 	shortDate,
 	showsStart,
-	spansYears,
 	START_RATING
 } from './chart';
 
@@ -189,14 +188,19 @@ describe('the labels', () => {
 		);
 	});
 
-	it('know when the points span more than one year', () => {
-		expect(spansYears(aRatingHistory(3).points)).toBe(false);
-		expect(
-			spansYears([
-				{ created_at: '2025-06-01T12:00:00Z', concluded_at: null },
-				{ created_at: '2026-06-01T12:00:00Z', concluded_at: null }
-			])
-		).toBe(true);
+	it('add the year when the points span more than one, or are from another year', () => {
+		const today = new Date('2026-11-16T12:00:00Z');
+		const at = (created_at: string) => ({ created_at, concluded_at: null });
+		expect(needsYear([at('2026-01-02T12:00:00Z'), at('2026-06-01T12:00:00Z')], today)).toBe(
+			false
+		);
+		expect(needsYear([at('2025-06-01T12:00:00Z'), at('2026-06-01T12:00:00Z')], today)).toBe(
+			true
+		);
+		expect(needsYear([at('2025-06-01T12:00:00Z'), at('2025-07-01T12:00:00Z')], today)).toBe(
+			true
+		);
+		expect(needsYear([], today)).toBe(false);
 	});
 });
 

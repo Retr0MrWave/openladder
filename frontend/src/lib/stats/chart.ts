@@ -103,10 +103,16 @@ export function pointDate(point: Pick<RatingPointOut, 'concluded_at' | 'created_
 	return point.concluded_at ?? point.created_at;
 }
 
-/** Whether the points span more than one calendar year, so their dates need the year. */
-export function spansYears(points: readonly Pick<RatingPointOut, 'concluded_at' | 'created_at'>[]) {
+/**
+ * Whether the points' dates need their year: when they span more than one calendar year, or
+ * when they all fall in another year than `today`'s.
+ */
+export function needsYear(
+	points: readonly Pick<RatingPointOut, 'concluded_at' | 'created_at'>[],
+	today = new Date()
+): boolean {
 	const years = new Set(points.map((point) => new Date(pointDate(point)).getFullYear()));
-	return years.size > 1;
+	return years.size > 1 || (years.size === 1 && !years.has(today.getFullYear()));
 }
 
 /** `12 Oct`, or `12 Oct 2026` with the year. */

@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import '../../routes/layout.css';
 import type { RatingPointOut } from '#lib/api/client.ts';
 import { aRatingHistory } from '#lib/testing/fixtures.ts';
-import { pointLabel, shortDate } from './chart';
+import { needsYear, pointLabel, shortDate } from './chart';
 import RatingChart from './RatingChart.svelte';
 
 const show = (points: RatingPointOut[], gameName = 'Tennis') =>
@@ -111,8 +111,20 @@ describe('RatingChart', () => {
 		const labels = [...document.querySelectorAll('svg text')].map((text) =>
 			text.textContent?.trim()
 		);
-		expect(labels).toContain(shortDate(points[0].concluded_at!));
-		expect(labels).toContain(shortDate(points[2].concluded_at!));
+		expect(labels).toContain(shortDate(points[0].concluded_at!, needsYear(points)));
+		expect(labels).toContain(shortDate(points[2].concluded_at!, needsYear(points)));
+	});
+
+	it('adds the year to dates from another year', async () => {
+		const points = aRatingHistory(3).points.map((point) => ({
+			...point,
+			concluded_at: '2019-05-04T12:00:00Z'
+		}));
+		await show(points);
+		const labels = [...document.querySelectorAll('svg text')].map((text) =>
+			text.textContent?.trim()
+		);
+		expect(labels).toContain(shortDate('2019-05-04T12:00:00Z', true));
 	});
 
 	it('hides the drawing from screen readers', async () => {
@@ -136,7 +148,7 @@ describe('RatingChart', () => {
 			expect(rows.elements()).toHaveLength(points.length + 1); // and the header
 			await expect
 				.element(rows.nth(1))
-				.toHaveTextContent(shortDate(points[0].concluded_at!, true));
+				.toHaveTextContent(shortDate(points[0].concluded_at!, needsYear(points)));
 			await expect.element(rows.nth(1)).toHaveTextContent('1512');
 			await expect.element(rows.nth(1)).toHaveTextContent('up 12');
 			await expect.element(rows.nth(3)).toHaveTextContent('down 12');
@@ -154,6 +166,29 @@ describe('RatingChart', () => {
 			const rows = page.getByRole('table').getByRole('row');
 			await expect.element(rows.nth(3)).toHaveTextContent('Provisional');
 			await expect.element(rows.nth(4)).not.toHaveTextContent('Provisional');
+		});
+
+		it('fits a narrow phone, and scrolls in its own box with large text', async () => {
+			// A 320 px phone, less the page's gutters
+			await page.viewport(288, 640);
+			onTestFinished(() => void (document.documentElement.style.fontSize = ''));
+			const points = aRatingHistory(12).points.map((point) => ({
+				...point,
+				concluded_at: '2025-12-31T12:00:00Z' // with the year
+			}));
+			await show(points);
+			await page.getByText('Show as table').click();
+			const table = page.getByRole('table').element();
+			const box = table.parentElement!;
+
+			expect(table.getBoundingClientRect().width).toBeLessThanOrEqual(288);
+
+			// A data table may scroll sideways (WCAG 1.4.10), but only inside its box
+			document.documentElement.style.fontSize = '200%';
+			await expect.poll(() => table.getBoundingClientRect().width).toBeGreaterThan(288);
+			expect(box.getBoundingClientRect().right).toBeLessThanOrEqual(288);
+			expect(getComputedStyle(box).overflowX).toBe('auto');
+			expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(288);
 		});
 
 		it('stays open when new points arrive', async () => {
@@ -174,14 +209,18 @@ describe('RatingChart', () => {
 			await show(points);
 
 			pointAt(3, 5);
-			await expect.element(page.getByText(pointLabel(points[3]))).toBeVisible();
+			await expect
+				.element(page.getByText(pointLabel(points[3], needsYear(points))))
+				.toBeVisible();
 			await expect
 				.element(tooltipLink())
 				.toHaveAttribute('href', `/matches/${points[3].match_id}`);
 			expect(document.querySelector('[data-active]')).not.toBeNull();
 
 			pointAt(0, 5);
-			await expect.element(page.getByText(pointLabel(points[0]))).toBeVisible();
+			await expect
+				.element(page.getByText(pointLabel(points[0], needsYear(points))))
+				.toBeVisible();
 			await expect
 				.element(tooltipLink())
 				.toHaveAttribute('href', `/matches/${points[0].match_id}`);
@@ -192,7 +231,7 @@ describe('RatingChart', () => {
 			await show(points);
 
 			await page.elementLocator(target()).hover({ force: true });
-			const label = page.getByText(pointLabel(points[2])); // the middle one
+			const label = page.getByText(pointLabel(points[2], needsYear(points))); // the middle one
 			await expect.element(label).toBeVisible();
 
 			await tooltipLink().hover();
@@ -243,7 +282,9 @@ describe('RatingChart', () => {
 			target()
 				.closest('[role="presentation"]')!
 				.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'touch' }));
-			await expect.element(page.getByText(pointLabel(points[4]))).toBeVisible();
+			await expect
+				.element(page.getByText(pointLabel(points[4], needsYear(points))))
+				.toBeVisible();
 
 			document.body.dispatchEvent(
 				new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })
@@ -255,7 +296,9 @@ describe('RatingChart', () => {
 			const points = aRatingHistory(5).points;
 			const screen = await show(points);
 			pointAt(4, 5);
-			await expect.element(page.getByText(pointLabel(points[4]))).toBeVisible();
+			await expect
+				.element(page.getByText(pointLabel(points[4], needsYear(points))))
+				.toBeVisible();
 
 			// Two older points scrolled out of the window: the match is still there
 			const later = aRatingHistory(7).points.slice(2);
