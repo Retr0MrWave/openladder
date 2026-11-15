@@ -423,6 +423,31 @@ describe('confirming', () => {
 		expect(server.calls('post', CONFIRM)).toHaveLength(1);
 	});
 
+	it('asks for a new report when the result was withdrawn', async () => {
+		const { server } = await mount(reported, { polls: ok(open) });
+		server.on('post', CONFIRM, () => problem(409, 'scores_not_reported'));
+		await button('Confirm 11 – 7').click();
+
+		await expect.element(heading('Report the result')).toHaveFocus();
+		await expect
+			.element(page.getByRole('status'))
+			.toHaveTextContent('The result was withdrawn. Report the score again.');
+		await expect.element(textbox('Team 1 score')).toHaveValue('');
+	});
+
+	it('shows the final result when the match finished meanwhile', async () => {
+		const other = aMatch({ id: 4, scores: [11, 9], confirmed: ['alice', 'bob'] });
+		const { server } = await mount(reported, { polls: ok(other) });
+		server.on('post', CONFIRM, () => problem(409, 'match_concluded'));
+		await button('Confirm 11 – 7').click();
+
+		await expect.element(heading('Final result')).toHaveFocus();
+		await expect
+			.element(page.getByRole('status'))
+			.toHaveTextContent('This match already finished with 11 – 9.');
+		expect(invalidate).toHaveBeenCalledWith('app:data');
+	});
+
 	it('finishes the match with each rating change', async () => {
 		const legacy = structuredClone(finished);
 		legacy.teams[1].players[0] = {
