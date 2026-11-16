@@ -155,13 +155,16 @@ export class MatchRoom {
 	confirm(): Promise<ApiResult<MatchOut>> {
 		const scores = this.result;
 		if (!scores) return Promise.resolve(ignored());
-		return this.#mutate('confirm', () =>
-			run(
-				this.#api.POST('/api/v1/matches/{match_id}/scores/confirm', {
-					...this.#path,
-					body: { scores }
-				})
-			)
+		return this.#mutate(
+			'confirm',
+			() =>
+				run(
+					this.#api.POST('/api/v1/matches/{match_id}/scores/confirm', {
+						...this.#path,
+						body: { scores }
+					})
+				),
+			scores
 		);
 	}
 
@@ -171,13 +174,17 @@ export class MatchRoom {
 	 */
 	reject(seen: TeamScoreIn[] | null = this.result): Promise<ApiResult<MatchOut>> {
 		if (!seen) return Promise.resolve(ignored());
-		return this.#mutate('reject', () =>
-			run(
-				this.#api.POST('/api/v1/matches/{match_id}/scores/reject', {
-					...this.#path,
-					body: { scores: seen }
-				})
-			)
+		// A 409 then quotes the change from `seen`, even if a poll has shown it meanwhile
+		return this.#mutate(
+			'reject',
+			() =>
+				run(
+					this.#api.POST('/api/v1/matches/{match_id}/scores/reject', {
+						...this.#path,
+						body: { scores: seen }
+					})
+				),
+			seen
 		);
 	}
 

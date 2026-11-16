@@ -194,12 +194,13 @@ describe('the room', () => {
 	});
 
 	it('shows the not-found page when the match disappears', async () => {
-		const { answer, pollNow } = await mount(open);
+		const { answer, pollNow } = await mount(reported);
+		button('Confirm 11 – 7').element().focus();
 		answer(problem(404, 'not_found'));
 		await pollNow();
-		await expect
-			.element(page.getByRole('heading', { level: 1 }))
-			.toHaveTextContent("We couldn't find that match");
+		const title = page.getByRole('heading', { level: 1 });
+		await expect.element(title).toHaveTextContent("We couldn't find that match");
+		await expect.element(title).toHaveFocus();
 		expect(document.title).toBe("We couldn't find that match · OpenLadder");
 	});
 
@@ -546,6 +547,31 @@ describe('rejecting', () => {
 		});
 	});
 
+	it('explains a result that changed while the dialog was open', async () => {
+		const changed = aMatch({ id: 4, scores: [7, 11], confirmed: ['bob'] });
+		const { server, answer, pollNow } = await mount(reported);
+		server.on('post', REJECT, () => problem(409, 'scores_changed'));
+		await button('Reject').click();
+		answer(ok(changed));
+		await pollNow();
+		await button('Reject result').click();
+
+		await expect
+			.element(page.getByRole('status'))
+			.toHaveTextContent('The result changed to 7 – 11. Check it again before you confirm.');
+		await expect.element(heading('Is this result right?')).toHaveFocus();
+		expect(server.calls('post', REJECT)[0].body).toEqual({
+			scores: [
+				{ team_index: 0, score: 11 },
+				{ team_index: 1, score: 7 }
+			]
+		});
+		for (const name of ['Team 1', 'Team 2']) {
+			const score = team(name).getByText('Score').element().parentElement;
+			expect(score?.classList).toContain('motion-safe:animate-highlight');
+		}
+	});
+
 	it('says nothing when the result was already gone', async () => {
 		const { server } = await mount(reported, { polls: ok(open) });
 		server.on('post', REJECT, () => problem(409, 'scores_not_reported'));
@@ -709,6 +735,69 @@ describe('after the match', () => {
 			.element(page.getByRole('alert'))
 			.toHaveTextContent("Couldn't start searching. Try again.");
 		expect(goto).not.toHaveBeenCalled();
+	});
+});
+
+describe('the action panel on a phone', () => {
+	/** A 390 × 664 phone (Safari with its toolbar), with the shell's header and a 90 px bottom bar. */
+	async function phone() {
+		const { innerWidth: width, innerHeight: height } = window;
+		await page.viewport(390, 664);
+		const { body, documentElement: html } = document;
+		body.style.paddingTop = '80px';
+		body.style.paddingBottom = 'calc(90px + 2rem)';
+		html.style.setProperty('--ol-fixed-bottom', '90px');
+		const bar = document.createElement('div');
+		bar.style.cssText = 'position: fixed; inset: auto 0 0; height: 90px; z-index: 40';
+		body.append(bar);
+		onTestFinished(async () => {
+			bar.remove();
+			body.style.padding = '';
+			html.style.removeProperty('--ol-fixed-bottom');
+			await page.viewport(width, height);
+		});
+	}
+
+	const panel = (name: string) => heading(name).element().closest('section')!;
+	const position = (el: Element) => getComputedStyle(el).position;
+	/** Whether `el`'s middle shows on screen, rather than something drawn over it. */
+	function shown(el: Element): boolean {
+		const { left, top, width, height } = el.getBoundingClientRect();
+		const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+		return hit !== null && el.contains(hit);
+	}
+
+	it('sticks above the bars, but never over the focused rename control', async () => {
+		await phone();
+		await mount(aMatch({ id: 4, scores: [11, 7], confirmed: ['alice'], me: 'bob' }), {
+			user: bob
+		});
+		const confirm = panel('Is this result right?');
+		expect(position(confirm)).toBe('sticky');
+		expect(Math.round(confirm.getBoundingClientRect().bottom)).toBe(664 - 90);
+
+		await userEvent.tab();
+		await expect.element(button('Rename your team')).toHaveFocus();
+		expect(shown(button('Rename your team').element())).toBe(true);
+		expect(position(confirm)).toBe('static');
+
+		await userEvent.keyboard('{Enter}');
+		await expect.element(textbox('Team name')).toHaveFocus();
+		expect(shown(textbox('Team name').element())).toBe(true);
+		expect(shown(button('Save').element())).toBe(true);
+
+		button('Confirm 11 – 7').element().focus();
+		expect(position(confirm)).toBe('sticky');
+	});
+
+	it('scrolls with the page when it would cover most of the screen', async () => {
+		await phone();
+		await mount(aMatch({ id: 4, teams: [[alice], [bob], [carol]], me: 'bob' }), {
+			user: bob
+		});
+		expect(position(panel('Report the result'))).toBe('static');
+		expect(shown(page.getByRole('heading', { level: 1 }).element())).toBe(true);
+		expect(shown(button('Rename your team').element())).toBe(true);
 	});
 });
 

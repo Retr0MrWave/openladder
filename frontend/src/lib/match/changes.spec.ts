@@ -145,6 +145,17 @@ describe('describing a change', () => {
 		expect(describeChanges(prev, next, { me, own: 'confirm' })).toEqual([]);
 	});
 
+	it('asks again when the same result was rejected and reported again between polls', () => {
+		const prev = doubles({ scores: [11, 7], confirmed: ['bob', 'alice'] });
+		const next = doubles({ scores: [11, 7], confirmed: ['bob'] });
+		expect(describeChanges(prev, next, { me })).toEqual([
+			{ kind: 'reported', text: 'bob reported 11 – 7 again. Please confirm.' }
+		]);
+		const mine = doubles({ scores: [11, 7], confirmed: ['alice'] });
+		expect(describeChanges(prev, mine, { me, own: 'report' })).toEqual([]);
+		expect(texts(describeChanges(prev, mine, { me }))).toEqual(['You reported 11 – 7 again.']);
+	});
+
 	it('tells me a result was rejected', () => {
 		const prev = singles({ scores: [11, 7], confirmed: ['alice'] });
 		const next = singles();
@@ -303,6 +314,21 @@ describe('a conflict notice', () => {
 			conflictNotice('reject', 'scores_changed', { before: reported, after: one, me })
 				?.highlight
 		).toEqual([1]);
+	});
+
+	it('quotes the result the request sent, even if a poll has shown the change', () => {
+		const after = singles({ scores: [7, 11], confirmed: ['bob'] });
+		const sent = [
+			{ team_index: 0, score: 11 },
+			{ team_index: 1, score: 7 }
+		];
+		expect(
+			conflictNotice('reject', 'scores_changed', { before: after, after, sent, me })
+		).toEqual({
+			tone: 'warning',
+			text: 'The result changed to 7 – 11. Check it again before you confirm.',
+			highlight: [0, 1]
+		});
 	});
 
 	it('asks for a new report when the result was withdrawn under a confirm', () => {

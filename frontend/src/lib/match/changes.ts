@@ -54,6 +54,14 @@ export function sameResult(a: readonly number[] | null, b: readonly number[] | n
 
 const players = (match: MatchOut): PlayerOut[] => match.teams.flatMap((team) => team.players);
 
+/** The ids of the players who have confirmed the stored result. */
+const confirmers = (match: MatchOut): Set<number> =>
+	new Set(
+		players(match)
+			.filter((player) => player.score_confirmed)
+			.map((player) => player.user.id)
+	);
+
 /** Who reported the result: right after a report, the only player who has confirmed it. */
 export function reporterOf(match: MatchOut): UserOut | null {
 	const confirmed = players(match).filter((player) => player.score_confirmed);
@@ -75,7 +83,13 @@ const hasInput = (draft: Draft | null | undefined) =>
 const subject = (user: UserOut | null, me: number) =>
 	user === null ? 'Someone' : user.id === me ? 'You' : user.username;
 
-function reported(prev: MatchOut, next: MatchOut, { me, draft }: ChangeContext): Change {
+/** `again`: the result was rejected and the same one reported again, between two polls. */
+function reported(
+	prev: MatchOut,
+	next: MatchOut,
+	{ me, draft }: ChangeContext,
+	again = false
+): Change {
 	const line = formatScoreLine(resultOf(next) ?? []);
 	const who = subject(reporterOf(next), me);
 	if (prev.status === 'awaiting_scores' && hasInput(draft)) {
@@ -87,7 +101,7 @@ function reported(prev: MatchOut, next: MatchOut, { me, draft }: ChangeContext):
 		};
 	}
 	const ask = next.needs_my_confirmation ? ' Please confirm.' : '';
-	return { kind: 'reported', text: `${who} reported ${line}.${ask}` };
+	return { kind: 'reported', text: `${who} reported ${line}${again ? ' again' : ''}.${ask}` };
 }
 
 /** "Match finished. Your rating is 1512, up 12." */
@@ -142,14 +156,13 @@ export function describeChanges(prev: MatchOut, next: MatchOut, context: ChangeC
 	} else if (next.status === 'awaiting_confirmation') {
 		const newResult =
 			prev.status !== 'awaiting_confirmation' || !sameResult(resultOf(prev), resultOf(next));
-		if (newResult) {
-			if (own !== 'report') changes.push(reported(prev, next, context));
+		const before = confirmers(prev);
+		const after = confirmers(next);
+		// Only a reject drops a confirmation: the same result was then reported again meanwhile
+		const again = !newResult && [...before].some((id) => !after.has(id));
+		if (newResult || again) {
+			if (own !== 'report') changes.push(reported(prev, next, context, again));
 		} else {
-			const before = new Set(
-				players(prev)
-					.filter((player) => player.score_confirmed)
-					.map((player) => player.user.id)
-			);
 			for (const player of players(next)) {
 				if (!player.score_confirmed || before.has(player.user.id)) continue;
 				if (player.user.id === me && own === 'confirm') continue;
@@ -194,7 +207,7 @@ type ConflictContext = {
 	before: MatchOut;
 	/** The match refetched after the conflict; `before` if that failed. */
 	after: MatchOut;
-	/** What a report sent. */
+	/** The scores the request sent: a report's result, or the one a confirm or reject quoted. */
 	sent?: readonly TeamScoreIn[];
 	me: number;
 };
@@ -234,7 +247,8 @@ export function conflictNotice(
 	if (code === 'scores_changed') {
 		if (after.status === 'concluded') return finished(after);
 		if (after.status === 'awaiting_scores') return withdrawn();
-		const was = resultOf(before);
+		// What the request sent: a poll may have shown the new result while a dialog quoted the old
+		const was = (sent.length > 0 ? sentResult(after, sent) : null) ?? resultOf(before);
 		const now = resultOf(after);
 		if (!now || sameResult(was, now)) return notice('warning', messages.scores_changed);
 		const changed = after.teams

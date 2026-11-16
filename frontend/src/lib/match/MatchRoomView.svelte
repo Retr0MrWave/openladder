@@ -105,6 +105,12 @@
 
 	const heading = () => document.getElementById(headingId);
 
+	/** The panel's height, and the viewport's above the fixed bars. */
+	let panelHeight = $state(0);
+	let screenHeight = $state(0);
+	// Sticky only while it takes at most half the room, so the teams stay readable above it
+	const sticky = $derived(panelHeight > 0 && panelHeight * 2 <= screenHeight);
+
 	/** Whether the draft holds anything typed, beyond the old site's prefilled scores. */
 	function typed(): boolean {
 		return Object.entries(draft).some(
@@ -157,7 +163,8 @@
 
 	/**
 	 * A poll may remove the control the viewer is on: the panel's buttons when it swaps, or the
-	 * rename form when the match finishes. Focus then goes to the panel's heading, not <body>.
+	 * rename form when the match finishes. Focus then goes to the panel's heading, not <body>, or
+	 * to the page's `h1` when the room itself has gone.
 	 */
 	function keepFocus() {
 		const active = document.activeElement;
@@ -172,6 +179,12 @@
 	$effect(() => {
 		const text = notice?.text;
 		if (text) untrack(() => announce(text));
+	});
+
+	// A poll that finds the match gone swaps the whole room for the not-found page. Before the
+	// swap, so the focused control is still there: focus then goes to that page's heading
+	$effect.pre(() => {
+		if (room.gone) untrack(keepFocus);
 	});
 
 	onMount(() => {
@@ -266,7 +279,9 @@
 	<PageTitle text="{roomLabel(match)} · {match.queue.game.name}" />
 
 	<div class="mx-auto max-w-3xl space-y-6">
-		<header class="space-y-2">
+		<!-- `peer`: while focus is up here, the action panel stops sticking, so it never hides the
+			focused control -->
+		<header class="peer space-y-2">
 			<h1 tabindex="-1" class="text-2xl font-bold tracking-tight wrap-break-word md:text-3xl">
 				<QueueLabel queue={match.queue} />
 			</h1>
@@ -281,7 +296,7 @@
 		</header>
 
 		<!-- In index order for everyone, so "Team 1 has 11" means the same on every phone -->
-		<section aria-label="Teams">
+		<section aria-label="Teams" class="peer">
 			<div
 				class={match.teams.length === 2
 					? 'grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]'
@@ -310,12 +325,17 @@
 			</div>
 		</section>
 
-		<!-- Sticky above the bottom bars on phones, but only when it fits: at large text the page
-			scrolls instead -->
+		<!-- Sticky above the bottom bars on phones, but only when it fits, and not while focus is
+			on the header or the teams (`peer`), which it would cover. Otherwise the page scrolls -->
 		<section
 			bind:this={panel}
+			bind:offsetHeight={panelHeight}
 			aria-labelledby={headingId}
-			class="space-y-4 rounded-xl border border-line bg-surface p-4 md:p-5 max-md:tall:sticky max-md:tall:bottom-[var(--ol-fixed-bottom,0px)] max-md:tall:z-10 max-md:tall:shadow-sm"
+			class={[
+				'space-y-4 rounded-xl border border-line bg-surface p-4 md:p-5',
+				sticky &&
+					'peer-focus-within:static peer-focus-within:shadow-none max-md:tall:sticky max-md:tall:bottom-[var(--ol-fixed-bottom,0px)] max-md:tall:z-10 max-md:tall:shadow-sm'
+			]}
 		>
 			{#if notice}
 				{#key notice.id}
@@ -361,6 +381,13 @@
 			{#if failure}<Alert tone="danger">{failure}</Alert>{/if}
 		</section>
 	</div>
+
+	<!-- Measures the viewport above the fixed bars, which the shell publishes as a CSS variable -->
+	<div
+		aria-hidden="true"
+		bind:clientHeight={screenHeight}
+		class="pointer-events-none invisible fixed inset-x-0 top-0 bottom-[var(--ol-fixed-bottom,0px)]"
+	></div>
 
 	<ConfirmDialog
 		bind:open={dialogOpen}
