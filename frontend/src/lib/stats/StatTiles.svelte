@@ -2,7 +2,7 @@
 	import type { UserStatsOut } from '#lib/api/client.ts';
 	import RankBadge from '#lib/ui/RankBadge.svelte';
 	import RatingValue from '#lib/ui/RatingValue.svelte';
-	import { bestRank, matchCount } from './summary';
+	import { bestRank, matchCount } from './summary.ts';
 
 	type Props = { stats: UserStatsOut };
 

@@ -4,7 +4,7 @@ import { render } from 'vitest-browser-svelte';
 import '../../routes/layout.css';
 import type { RatingPointOut } from '#lib/api/client.ts';
 import { aRatingHistory } from '#lib/testing/fixtures.ts';
-import { needsYear, pointLabel, shortDate } from './chart';
+import { needsYear, pointLabel, shortDate, START_RATING } from './chart';
 import RatingChart from './RatingChart.svelte';
 
 const show = (points: RatingPointOut[], gameName = 'Tennis') =>
@@ -14,6 +14,24 @@ const dots = () => document.querySelectorAll('[data-dot]');
 const line = () => document.querySelector('[data-line]');
 const target = () => document.querySelector<SVGRectElement>('[data-target]')!;
 const tooltipLink = () => page.getByRole('link', { name: 'Open match' });
+
+/** The lines `node`'s text wraps onto. */
+function lineCount(node: Node): number {
+	const range = document.createRange();
+	range.selectNodeContents(node);
+	return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+}
+
+/** Whether two boxes overlap. */
+const intersect = (a: DOMRect, b: DOMRect) =>
+	a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** Each SVG label's box, by its text. */
+const svgLabels = () =>
+	[...document.querySelectorAll('svg text')].map((text) => ({
+		text: text.textContent!.trim(),
+		box: text.getBoundingClientRect()
+	}));
 
 /** A pointer at the `index`th of `count` points, moved the way a mouse or a finger does. */
 function pointAt(
@@ -125,6 +143,58 @@ describe('RatingChart', () => {
 			text.textContent?.trim()
 		);
 		expect(labels).toContain(shortDate('2019-05-04T12:00:00Z', true));
+	});
+
+	describe('with large text', () => {
+		beforeEach(async () => {
+			// A 320 px phone, less the page's gutters, at 200 % text
+			await page.viewport(288, 640);
+			document.documentElement.style.fontSize = '200%';
+			onTestFinished(() => void (document.documentElement.style.fontSize = ''));
+		});
+
+		it('keeps every label inside the drawing, and apart', async () => {
+			const points = aRatingHistory(12).points.map((point, index) => ({
+				...point,
+				// Dates with the year, too long to sit side by side
+				concluded_at: index === 0 ? '2024-12-01T12:00:00Z' : '2025-12-31T12:00:00Z'
+			}));
+			await show(points);
+			const svg = document.querySelector('svg')!.getBoundingClientRect();
+
+			// The margins follow the measured labels a frame later
+			await expect
+				.poll(() => svgLabels().every(({ box }) => box.left >= svg.left - 0.5))
+				.toBe(true);
+			const labels = svgLabels();
+			expect(labels.map(({ text }) => text)).toContain('Start');
+			for (const { box } of labels) {
+				expect(box.left).toBeGreaterThanOrEqual(svg.left - 0.5);
+				expect(box.right).toBeLessThanOrEqual(svg.right + 0.5);
+				expect(box.top).toBeGreaterThanOrEqual(svg.top - 0.5);
+				expect(box.bottom).toBeLessThanOrEqual(svg.bottom + 0.5);
+			}
+			labels.forEach((a, i) => {
+				for (const b of labels.slice(i + 1)) {
+					expect(intersect(a.box, b.box), `${a.text} and ${b.text}`).toBe(false);
+				}
+			});
+		});
+
+		it('puts "Start" under its line when the line is at the top', async () => {
+			const points = [1488, 1476, 1490].map((rating, index) => ({
+				...aRatingHistory(3).points[index],
+				rating
+			}));
+			await show(points);
+			const svg = document.querySelector('svg')!.getBoundingClientRect();
+			const line = document.querySelector('[data-start] line')!.getBoundingClientRect();
+			const start = svgLabels().find(({ text }) => text === 'Start')!.box;
+
+			expect(points.every(({ rating }) => rating < START_RATING)).toBe(true);
+			await expect.poll(() => line.top - svg.top).toBeLessThan(start.top - svg.top);
+			expect(start.top).toBeGreaterThanOrEqual(svg.top);
+		});
 	});
 
 	it('hides the drawing from screen readers', async () => {
@@ -306,6 +376,22 @@ describe('RatingChart', () => {
 			await expect
 				.element(tooltipLink())
 				.toHaveAttribute('href', `/matches/${points[4].match_id}`);
+		});
+
+		it('fits its text on the latest point, opened there first by a tap', async () => {
+			// The right edge, where it has the least room, before it was ever measured
+			const points = aRatingHistory(20).points;
+			await show(points);
+			const area = target().closest('[role="presentation"]')!.getBoundingClientRect();
+			pointAt(19, 20, 'pointerdown', 'touch');
+
+			const label = page.getByText(pointLabel(points[19], needsYear(points)));
+			await expect.element(label).toBeVisible();
+			await expect.poll(() => lineCount(label.element())).toBe(1);
+			const box = tooltipLink().element().parentElement!.getBoundingClientRect();
+			expect(box.right).toBeLessThanOrEqual(area.right + 0.5);
+			// Its text, apart from the icon
+			expect(lineCount(tooltipLink().element().firstChild!)).toBe(1);
 		});
 
 		it('stays inside the plot at the edges', async () => {

@@ -10,12 +10,17 @@ import { scaleLinear, type ScaleLinear } from 'd3-scale';
 import { area, line } from 'd3-shape';
 import type { RatingPointOut } from '#lib/api/client.ts';
 import { formatDelta } from '#lib/format.ts';
-import { START_RATING } from './summary';
+import { START_RATING } from './summary.ts';
 
 export { START_RATING };
 
-/** Room around the plot for the labels, in px. */
-export const MARGIN = { top: 12, right: 12, bottom: 28, left: 44 } as const;
+export type Margin = { top: number; right: number; bottom: number; left: number };
+
+/** The least room around the plot for its labels, in px: what they take at the default text size. */
+export const MARGIN: Readonly<Margin> = { top: 12, right: 12, bottom: 28, left: 44 };
+
+/** The least gap between a label and the plot, in px. */
+const LABEL_GAP = 8;
 
 /** Every point gets a dot up to this many; above it, only the active one does. */
 export const MAX_DOTS = 60;
@@ -55,16 +60,61 @@ export function ratingAxis(ratings: readonly number[]): {
 	}
 }
 
-/** The scales for `ratings`, oldest first, in a `width` × `height` box. One point sits mid-way. */
-export function chartScales(ratings: readonly number[], width: number, height: number): Scales {
+/** The labels' sizes as they render, in px: the widest y label, both dates and a line's height. */
+export type LabelSizes = {
+	tickWidth: number;
+	firstWidth: number;
+	lastWidth: number;
+	lineHeight: number;
+};
+
+export type Layout = {
+	margin: Margin;
+	/** The gap between a label and the plot, in px. */
+	gap: number;
+	/** The rows the first and last dates take under the plot. */
+	dateRows: 1 | 2;
+};
+
+/**
+ * The room around a `width` px wide plot for labels of these sizes. The labels follow the text
+ * size, so at 200 % text fixed margins would clip the y labels and run the dates into each other.
+ * It is never less than `MARGIN`. The first and last dates share a row when they fit side by side
+ * under the plot (always, with one `point`), and take a row each otherwise.
+ */
+export function chartLayout(labels: LabelSizes, width: number, points: number): Layout {
+	const gap = Math.max(LABEL_GAP, labels.lineHeight / 2);
+	const left = Math.max(MARGIN.left, Math.ceil(labels.tickWidth + 1.5 * gap));
+	const room = width - MARGIN.right - left;
+	const dateRows = points < 2 || labels.firstWidth + gap + labels.lastWidth <= room ? 1 : 2;
+	const margin = {
+		// The top y label is centred on the top of the plot
+		top: Math.max(MARGIN.top, Math.ceil(labels.lineHeight / 2)),
+		right: MARGIN.right,
+		bottom: Math.max(MARGIN.bottom, Math.ceil(gap + dateRows * labels.lineHeight)),
+		left
+	};
+	return { margin, gap, dateRows };
+}
+
+/**
+ * The scales for `ratings`, oldest first, in a `width` × `height` box with `margin` around the
+ * plot. One point sits mid-way.
+ */
+export function chartScales(
+	ratings: readonly number[],
+	width: number,
+	height: number,
+	margin: Readonly<Margin> = MARGIN
+): Scales {
 	const last = ratings.length - 1;
 	const { domain, ticks } = ratingAxis(ratings);
 	const x = scaleLinear()
 		.domain(last > 0 ? [0, last] : [-1, 1])
-		.range([MARGIN.left, Math.max(MARGIN.left, width - MARGIN.right)]);
+		.range([margin.left, Math.max(margin.left, width - margin.right)]);
 	const y = scaleLinear()
 		.domain(domain)
-		.range([Math.max(MARGIN.top, height - MARGIN.bottom), MARGIN.top]);
+		.range([Math.max(margin.top, height - margin.bottom), margin.top]);
 	return { x, y, ticks };
 }
 

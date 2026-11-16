@@ -5,7 +5,7 @@
 	import GameIcon from '#lib/ui/GameIcon.svelte';
 	import LinkCard from '#lib/ui/LinkCard.svelte';
 	import RatingValue from '#lib/ui/RatingValue.svelte';
-	import { matchCount } from './summary';
+	import { matchCount } from './summary.ts';
 
 	type Props = {
 		/** Every game, so unrated ones are listed too. */

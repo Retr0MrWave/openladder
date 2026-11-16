@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	areaPath,
+	chartLayout,
 	chartScales,
 	chartSummary,
 	linePath,
@@ -51,6 +52,56 @@ describe('the scales', () => {
 		const { x, y } = chartScales([1500, 1512], 0, 0);
 		expect(x.range()[1]).toBeGreaterThanOrEqual(x.range()[0]);
 		expect(y.range()[0]).toBeGreaterThanOrEqual(y.range()[1]);
+	});
+
+	it('leave the given margin around the plot', () => {
+		const margin = { top: 20, right: 10, bottom: 60, left: 80 };
+		const { x, y } = chartScales([1500, 1512], WIDTH, HEIGHT, margin);
+		expect(x.range()).toEqual([80, WIDTH - 10]);
+		expect(y.range()).toEqual([HEIGHT - 60, 20]);
+	});
+});
+
+describe('chartLayout', () => {
+	// The labels' sizes at the default text size, and at 200 %
+	const NORMAL = { tickWidth: 26, firstWidth: 59, lastWidth: 65, lineHeight: 16 };
+	const LARGE = { tickWidth: 52, firstWidth: 118, lastWidth: 130, lineHeight: 32 };
+
+	it('keeps the default margin for labels at the default text size', () => {
+		expect(chartLayout(NORMAL, WIDTH, 12)).toEqual({ margin: MARGIN, gap: 8, dateRows: 1 });
+	});
+
+	it('keeps the default margin before the labels are measured', () => {
+		const unmeasured = { tickWidth: 0, firstWidth: 0, lastWidth: 0, lineHeight: 0 };
+		expect(chartLayout(unmeasured, WIDTH, 12)).toEqual({ margin: MARGIN, gap: 8, dateRows: 1 });
+	});
+
+	it('grows with large text, so the labels fit beside and under the plot', () => {
+		const { margin, gap } = chartLayout(LARGE, 600, 12);
+		expect(gap).toBe(16);
+		expect(margin.left - gap).toBeGreaterThanOrEqual(LARGE.tickWidth);
+		expect(margin.top).toBeGreaterThanOrEqual(LARGE.lineHeight / 2);
+		expect(margin.bottom).toBeGreaterThanOrEqual(gap + LARGE.lineHeight);
+	});
+
+	it('makes room for long y labels', () => {
+		const { margin, gap } = chartLayout({ ...NORMAL, tickWidth: 60 }, WIDTH, 12);
+		expect(margin.left - gap).toBeGreaterThanOrEqual(60);
+	});
+
+	it('puts the dates on one row when they fit side by side, and on two otherwise', () => {
+		const wide = chartLayout(LARGE, 600, 12);
+		expect(wide.dateRows).toBe(1);
+
+		// A 320 px phone, less the page's gutters
+		const narrow = chartLayout(LARGE, 288, 12);
+		expect(narrow.dateRows).toBe(2);
+		expect(narrow.margin.bottom).toBeGreaterThanOrEqual(narrow.gap + 2 * LARGE.lineHeight);
+		expect(narrow.margin.bottom).toBeGreaterThan(wide.margin.bottom);
+	});
+
+	it('gives a lone point one date, on one row', () => {
+		expect(chartLayout(LARGE, 288, 1).dateRows).toBe(1);
 	});
 });
 

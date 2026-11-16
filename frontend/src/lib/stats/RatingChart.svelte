@@ -8,10 +8,11 @@
 	import RatingDelta from '#lib/ui/RatingDelta.svelte';
 	import {
 		areaPath,
+		chartLayout,
 		chartScales,
 		chartSummary,
+		type LabelSizes,
 		linePath,
-		MARGIN,
 		MAX_DOTS,
 		nearestIndex,
 		needsYear,
@@ -20,7 +21,7 @@
 		shortDate,
 		showsStart,
 		START_RATING
-	} from './chart';
+	} from './chart.ts';
 
 	type Props = {
 		/** My rating after each match, oldest first, as the API returns them. */
@@ -37,28 +38,47 @@
 	let height = $state(0);
 	let hoverArea = $state<HTMLDivElement>();
 	let svg = $state<SVGSVGElement>();
-	let tooltipWidth = $state(0);
-	let tooltipHeight = $state(0);
+	/** The axis labels' sizes, measured as they render, so the plot leaves them room. */
+	let labels = $state<LabelSizes>({ tickWidth: 0, firstWidth: 0, lastWidth: 0, lineHeight: 0 });
 	/** The match whose point the tooltip shows: by id, so it stays when new points still have it. */
 	let activeId = $state<number | null>(null);
 
 	const ratings = $derived(points.map((point) => point.rating));
-	const scales = $derived(chartScales(ratings, width, height));
+	const layout = $derived(chartLayout(labels, width, points.length));
+	const scales = $derived(chartScales(ratings, width, height, layout.margin));
 	const withYear = $derived(needsYear(points));
+	const firstDate = $derived(points.length > 0 ? shortDate(pointDate(points[0]), withYear) : '');
+	const lastDate = $derived(
+		points.length > 0 ? shortDate(pointDate(points.at(-1)!), withYear) : ''
+	);
 	const summary = $derived(chartSummary(points, gameName));
-	const plotRight = $derived(width - MARGIN.right);
+	const plotRight = $derived(width - layout.margin.right);
+	const plotBottom = $derived(scales.y.range()[0]);
+	const startY = $derived(scales.y(START_RATING));
+	// "Start" sits over its line, or under it when the line is too near the top
+	const startBelow = $derived(startY - layout.gap / 2 - labels.lineHeight < 0);
 	const activeIndex = $derived(points.findIndex((point) => point.match_id === activeId));
 	const active = $derived(activeIndex === -1 ? null : points[activeIndex]);
+
+	/**
+	 * The shift, as a CSS length, of a box placed at `at` px: `preferred` if it keeps the box between
+	 * 0 and `size`, or else as far as it can go. A translate's % is the box's own size, so the browser
+	 * works it out from the rendered box, which nothing has to measure first.
+	 */
+	function shift(at: number, size: number, preferred: string): string {
+		return `max(${-at}px, min(${preferred}, calc(${size - at}px - 100%)))`;
+	}
 
 	const tooltip = $derived.by(() => {
 		if (!active) return null;
 		const px = scales.x(activeIndex);
 		const py = scales.y(active.rating);
-		// Centred on the point, without crossing the plot's edges
-		const left = Math.max(0, Math.min(px - tooltipWidth / 2, width - tooltipWidth));
 		// Under a point in the top half and over one in the bottom half, so it never hides it
-		const top = py < height / 2 ? py + TOOLTIP_GAP : py - TOOLTIP_GAP - tooltipHeight;
-		return { px, py, left, top: Math.max(0, Math.min(top, height - tooltipHeight)) };
+		const below = py < height / 2;
+		const top = below ? py + TOOLTIP_GAP : py - TOOLTIP_GAP;
+		// Centred on the point, without crossing the plot's edges
+		const translate = `${shift(px, width, '-50%')} ${shift(top, height, below ? '0px' : '-100%')}`;
+		return { px, py, top, translate };
 	});
 
 	function pick(event: PointerEvent) {
@@ -83,9 +103,15 @@
 
 <svelte:window onpointerdown={tapOutside} onkeydown={escape} />
 
-{#snippet dateLabel(point: RatingPointOut, x: number, anchor: 'start' | 'middle' | 'end')}
-	<text {x} y={height - 8} text-anchor={anchor} class="fill-ink-muted text-xs">
-		{shortDate(pointDate(point), withYear)}
+{#snippet dateLabel(text: string, x: number, row: number, anchor: 'start' | 'middle' | 'end')}
+	<text
+		{x}
+		y={plotBottom + layout.gap + row * labels.lineHeight}
+		dy="0.71em"
+		text-anchor={anchor}
+		class="fill-ink-muted text-xs"
+	>
+		{text}
 	</text>
 {/snippet}
 
@@ -104,19 +130,36 @@
 			role="presentation"
 			onpointerleave={leave}
 		>
+			<!-- The axis labels as they render, measured for the margins: they grow with the text size -->
+			<div aria-hidden="true" class="invisible absolute top-0 left-0 text-xs tabular-nums">
+				<div bind:clientWidth={labels.tickWidth} class="w-max">
+					{#each scales.ticks as tick (tick)}
+						<div>{tick}</div>
+					{/each}
+				</div>
+				<div
+					bind:clientWidth={labels.firstWidth}
+					bind:clientHeight={labels.lineHeight}
+					class="w-max"
+				>
+					{firstDate}
+				</div>
+				<div bind:clientWidth={labels.lastWidth} class="w-max">{lastDate}</div>
+			</div>
+
 			{#if width > 0 && height > 0}
 				<!-- Hidden from screen readers and keyboards: the caption and the table say it all -->
 				<svg bind:this={svg} aria-hidden="true" {width} {height} class="block">
 					{#each scales.ticks as tick (tick)}
 						<line
-							x1={MARGIN.left}
+							x1={layout.margin.left}
 							x2={plotRight}
 							y1={scales.y(tick)}
 							y2={scales.y(tick)}
 							class="stroke-line"
 						/>
 						<text
-							x={MARGIN.left - 8}
+							x={layout.margin.left - layout.gap}
 							y={scales.y(tick)}
 							dy="0.32em"
 							text-anchor="end"
@@ -129,16 +172,17 @@
 					{#if showsStart(scales.y.domain())}
 						<g data-start>
 							<line
-								x1={MARGIN.left}
+								x1={layout.margin.left}
 								x2={plotRight}
-								y1={scales.y(START_RATING)}
-								y2={scales.y(START_RATING)}
+								y1={startY}
+								y2={startY}
 								stroke-dasharray="4 4"
 								class="stroke-ink-muted"
 							/>
 							<text
 								x={plotRight}
-								y={scales.y(START_RATING) - 4}
+								y={startBelow ? startY + layout.gap / 2 : startY - layout.gap / 2}
+								dy={startBelow ? '0.71em' : undefined}
 								text-anchor="end"
 								class="fill-ink-muted text-xs"
 							>
@@ -176,8 +220,8 @@
 						<line
 							x1={tooltip.px}
 							x2={tooltip.px}
-							y1={MARGIN.top}
-							y2={height - MARGIN.bottom}
+							y1={layout.margin.top}
+							y2={plotBottom}
 							stroke-dasharray="2 3"
 							class="stroke-control"
 						/>
@@ -192,10 +236,10 @@
 					{/if}
 
 					{#if points.length === 1}
-						{@render dateLabel(points[0], scales.x(0), 'middle')}
+						{@render dateLabel(firstDate, scales.x(0), 0, 'middle')}
 					{:else}
-						{@render dateLabel(points[0], MARGIN.left, 'start')}
-						{@render dateLabel(points[points.length - 1], plotRight, 'end')}
+						{@render dateLabel(firstDate, layout.margin.left, 0, 'start')}
+						{@render dateLabel(lastDate, plotRight, layout.dateRows - 1, 'end')}
 					{/if}
 
 					<!-- The whole plot is the target: a pointer or a tap picks the nearest match -->
@@ -212,12 +256,12 @@
 			{/if}
 
 			{#if active && tooltip}
+				<!-- As wide as its text, so where it sits can't squeeze it: only the plot's width can -->
 				<div
-					bind:offsetWidth={tooltipWidth}
-					bind:offsetHeight={tooltipHeight}
-					class="absolute z-10 max-w-full rounded-lg border border-line bg-surface px-3 py-1 text-sm shadow-sm"
-					style:left="{tooltip.left}px"
+					class="absolute z-10 w-max max-w-full rounded-lg border border-line bg-surface px-3 py-1 text-sm shadow-sm"
+					style:left="{tooltip.px}px"
 					style:top="{tooltip.top}px"
+					style:translate={tooltip.translate}
 				>
 					<p class="pt-1 font-semibold tabular-nums">{pointLabel(active, withYear)}</p>
 					<a
