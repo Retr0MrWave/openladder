@@ -295,7 +295,7 @@ class GetMatchTests(MatchTestCase):
 
     def test_default_team_names(self):
         match = self.singles_match()
-        Score.objects.filter(match=match, team=0).update(team_name=None)
+        Score.objects.filter(match=match, team=0).update(team_name="")
         Score.objects.filter(match=match, team=1).update(team_name="  ")
         body = self.assert_ok(self.get(match.pk))
         self.assertEqual([team["name"] for team in body["teams"]], ["Team 1", "Team 2"])

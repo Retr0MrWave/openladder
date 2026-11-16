@@ -26,13 +26,13 @@ class CustomPasswordValidator:
         if not any(char.isupper() for char in password):
             errors.append(
                 ValidationError(
-                    "Password must contain a capital letter", code="password_no_uppercase"
+                    "Password must contain a capital letter.", code="password_no_uppercase"
                 )
             )
 
         if not any(char.isnumeric() for char in password):
             errors.append(
-                ValidationError("Password must contain a number", code="password_no_digit")
+                ValidationError("Password must contain a number.", code="password_no_digit")
             )
 
         if errors:

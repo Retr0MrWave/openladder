@@ -103,11 +103,11 @@ class Match(models.Model):
     has_concluded = models.BooleanField(default=False)
     concluded_at = models.DateTimeField(blank=True, null=True)
 
-    def __str__(self):
-        return f"Match #{self.match_id}: {self.queue}"
-
     class Meta:
         verbose_name_plural = "matches"
+
+    def __str__(self):
+        return f"Match #{self.match_id}: {self.queue}"
 
 
 class Score(models.Model):
@@ -115,7 +115,7 @@ class Score(models.Model):
     match = models.ForeignKey(Match, on_delete=models.CASCADE)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     team = models.IntegerField()
-    team_name = models.CharField(max_length=100, blank=True, null=True)
+    team_name = models.CharField(max_length=100, blank=True, default="")
     score = models.IntegerField(blank=True, null=True)
     rating_after = models.FloatField(blank=True, null=True)
     rating_delta = models.FloatField(blank=True, null=True)
