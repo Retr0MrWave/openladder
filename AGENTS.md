@@ -34,6 +34,8 @@ do. [docs/deployment.md](docs/deployment.md) explains how production runs it.
     - `errors.py`: the error format, `ErrorCode` and `error_responses()`
     - `schemas.py` / `common.py`: shared schemas and helpers
     - `testing.py`: test helpers (users, queues, matches, CSRF clients)
+    - `throttling.py`: the per-address rate limits on logging in (the admin's
+      login form too) and registering
   - `urls.py`: only redirects, from the old pages' addresses to the app's
   - `management/commands/`: `run_matchmaker` (the matchmaker's own process),
     `seed_demo`, `recompute_ratings` (replays the match history)
@@ -42,6 +44,10 @@ do. [docs/deployment.md](docs/deployment.md) explains how production runs it.
   `vite.config.ts`; there is no `svelte.config.js` since SvelteKit 3
 - `scripts/smoke.py`: plays a match through `/api/v1` against a running web
   server and matchmaker (CI's `smoke` job); standard library only
+- `Dockerfile`, `compose.yaml`, `deploy/`: the production image and Docker
+  Compose stack ([docs/deployment.md](docs/deployment.md));
+  `openladder/test_deploy_files.py` checks their safety rules without Docker.
+  `compose.dev.yaml` runs PostgreSQL and Redis for development
 
 In `frontend/src/`, `routes/(public)/` holds the sign-in pages and
 `routes/(app)/` every page behind the auth guard, inside the shell. `lib/api/`
@@ -85,6 +91,7 @@ uv run ruff check . && uv run ruff format .   # lint + format
 uv run manage.py makemigrations --check --dry-run
 uv run scripts/smoke.py http://127.0.0.1:8000 # a whole match against honcho, after `pnpm build`
 uv add <pkg>  /  uv add --dev <pkg>           # dependencies (never pip)
+docker compose -f compose.dev.yaml up -d      # optional: PostgreSQL and Redis on 127.0.0.1 (.env.example)
 ```
 
 Run the frontend's commands in `frontend/` with pnpm (Node 24+):
