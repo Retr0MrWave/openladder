@@ -44,8 +44,8 @@ do. [docs/deployment.md](docs/deployment.md) explains how production runs it.
   server and matchmaker (CI's `smoke` job); standard library only
 
 In `frontend/src/`, `routes/(public)/` holds the sign-in pages and
-`routes/(app)/` every page behind the auth guard, inside the shell.
-`lib/api/` is the generated client (`run()` in components and stores, `need()` in loads),
+`routes/(app)/` every page behind the auth guard, inside the shell. `lib/api/`
+is the generated client (`run()` in components and stores, `need()` in loads),
 `lib/ui/` the generic components, `lib/shell/` and `lib/home/` the shell and
 Home, `lib/stores/` the session and the live queue status, `lib/live/` polling
 and push, `lib/nav.ts` the typed links and `lib/testing/` the spec helpers.

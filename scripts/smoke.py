@@ -198,8 +198,10 @@ class Smoke:
         self.args = args
         self.base = args.base_url.rstrip("/")
         suffix = secrets.token_hex(4)
-        # Random, and with the capital letter and digit the validators ask for
-        self.password = f"Smoke-{secrets.token_hex(8)}-P4ss"
+        # Random, with the capital letter and digit the validators ask for, and
+        # long enough (37+ characters) that it can never be "too similar" to the
+        # 16-character username: SequenceMatcher's ratio stays at most 32/53
+        self.password = f"{secrets.token_urlsafe(24)}-P4ss"
         self.a = Player(f"smoke-{suffix}-a", self.client())
         self.b = Player(f"smoke-{suffix}-b", self.client())
 

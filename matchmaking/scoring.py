@@ -3,7 +3,8 @@ The rules for a match's result: reporting, confirming and rejecting scores,
 renaming teams, and concluding the match, which updates its players' ratings.
 
 The JSON API (`matchmaking.api.matches`) applies these rules, and every
-change to a match's `Score` rows goes through this module. Make each change inside `transaction.atomic()`, on the rows that
+change to a match's `Score` rows goes through this module. Make each change
+inside `transaction.atomic()`, on the rows that
 `get_match_for_participant(..., for_update=True)` returns: it locks the match
 first, so the changes to one match happen one at a time.
 

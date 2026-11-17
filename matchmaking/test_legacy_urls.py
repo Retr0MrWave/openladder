@@ -4,7 +4,6 @@ import tempfile
 from pathlib import Path
 
 from django.test import Client, SimpleTestCase, override_settings
-from django.views.generic import RedirectView
 
 from matchmaking import urls
 from openladder import spa
@@ -71,12 +70,60 @@ class LegacyUrlTests(SimpleTestCase):
         )
         self.assertShell(response)
 
+    def test_next_moves_to_the_app(self):
+        # The old pages sent people to the old login page with their own
+        # address in `next`, which the app doesn't know
+        for login, app_login in [
+            ("/accounts/login/", "/login"),
+            ("/accounts/register/", "/register"),
+        ]:
+            for old, new in REDIRECTS:
+                with self.subTest(login=login, old=old):
+                    response = self.client.get(f"{login}?next={old}")
+                    self.assertRedirects(
+                        response,
+                        f"{app_login}?next={new}",
+                        status_code=301,
+                        fetch_redirect_response=False,
+                    )
+
+    def test_next_keeps_the_rest(self):
+        response = self.client.get("/accounts/login/?x=1&next=/matchmaking/match/7/%3Fy%3D2&z=3")
+        self.assertRedirects(
+            response,
+            "/login?x=1&next=/matches/7%3Fy%3D2&z=3",
+            status_code=301,
+            fetch_redirect_response=False,
+        )
+
+    def test_next_left_alone(self):
+        # The app's own pages, unknown paths and other sites: the app checks `next` itself
+        for next_ in [
+            "/history",
+            "/stats/",
+            "/matchmaking/match/7",
+            "/matchmaking/match/x/",
+            "/api/mm/start_queueing/",
+            "//evil.example/matchmaking/",
+            "https://evil.example/matchmaking/",
+            "matchmaking/",
+            "",
+        ]:
+            with self.subTest(next=next_):
+                response = self.client.get(f"/accounts/login/?next={next_}")
+                self.assertRedirects(
+                    response,
+                    f"/login?next={next_}",
+                    status_code=301,
+                    fetch_redirect_response=False,
+                )
+
     def test_only_redirects(self):
+        self.assertIs(urls.Redirect.permanent, True)
+        self.assertIs(urls.Redirect.query_string, True)
         for pattern in urls.urlpatterns:
             with self.subTest(pattern=str(pattern.pattern)):
-                self.assertIs(pattern.callback.view_class, RedirectView)
-                self.assertIs(pattern.callback.view_initkwargs["permanent"], True)
-                self.assertIs(pattern.callback.view_initkwargs["query_string"], True)
+                self.assertIs(pattern.callback.view_class, urls.Redirect)
 
     def test_app_pages(self):
         # The app's router handles these itself, and drops the trailing slash

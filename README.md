@@ -158,6 +158,13 @@ pnpm build   # static build in frontend/build/
 After changing anything in `matchmaking/api/`, run
 `pnpm --dir frontend api:gen` and commit `frontend/src/lib/api/generated/`.
 
+Configuration is read from environment variables or a `.env` file; see
+[`.env.example`](.env.example) for the options.
+
+Work is tracked on the project's GitHub Project board. See
+[CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. It includes
+the project's rules for crediting AI-assisted work.
+
 ### Smoke test
 
 [`scripts/smoke.py`](scripts/smoke.py) plays a whole match against a running
@@ -173,13 +180,6 @@ uv run scripts/smoke.py http://127.0.0.1:8000
 Each run registers two new users (`smoke-…`), who stay in the database with
 their match, so only run it against a development or staging database, never
 a production one.
-
-Configuration is read from environment variables or a `.env` file; see
-[`.env.example`](.env.example) for the options.
-
-Work is tracked on the project's GitHub Project board. See
-[CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. It includes
-the project's rules for crediting AI-assisted work.
 
 ## History
 
