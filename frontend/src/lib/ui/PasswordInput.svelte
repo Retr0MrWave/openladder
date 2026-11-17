@@ -5,9 +5,17 @@
 	import IconButton from './IconButton.svelte';
 	import TextInput from './TextInput.svelte';
 
-	type Props = Omit<ComponentProps<typeof TextInput>, 'type' | 'scale'>;
+	type Props = Omit<ComponentProps<typeof TextInput>, 'type' | 'scale'> & {
+		/** The show/hide toggle's name. Give each one in a form its own, after its field. */
+		toggleLabel?: string;
+	};
 
-	let { value = $bindable(''), ref = $bindable(null), ...rest }: Props = $props();
+	let {
+		value = $bindable(''),
+		ref = $bindable(null),
+		toggleLabel = 'Show password',
+		...rest
+	}: Props = $props();
 
 	let shown = $state(false);
 </script>
@@ -28,7 +36,7 @@
 		<!-- The name stays put: `aria-pressed` already says whether the password is showing -->
 		<IconButton
 			icon={shown ? EyeOff : Eye}
-			label="Show password"
+			label={toggleLabel}
 			aria-pressed={shown}
 			onclick={() => (shown = !shown)}
 		/>

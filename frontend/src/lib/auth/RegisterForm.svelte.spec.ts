@@ -69,6 +69,22 @@ describe('RegisterForm', () => {
 		expect(document.querySelector('form')?.noValidate).toBe(true);
 	});
 
+	it('names each show-password toggle after its field', async () => {
+		await mount();
+		const showPassword = page.getByRole('button', { name: 'Show password', exact: true });
+		const showConfirmation = page.getByRole('button', {
+			name: 'Show password confirmation',
+			exact: true
+		});
+
+		await showConfirmation.click();
+		await expect.element(confirm()).toHaveAttribute('type', 'text');
+		await expect.element(password()).toHaveAttribute('type', 'password');
+
+		await showPassword.click();
+		await expect.element(password()).toHaveAttribute('type', 'text');
+	});
+
 	it('describes the password with the checklist', async () => {
 		await mount();
 		await expect

@@ -139,6 +139,22 @@ describe('PasswordInput', () => {
 		await expect.element(toggle()).toHaveAttribute('type', 'button');
 	});
 
+	it('takes a name for the toggle, for a form with two passwords', async () => {
+		await render(PasswordInput, {
+			props: { 'aria-label': 'Confirm password', toggleLabel: 'Show password confirmation' }
+		});
+		const named = page.getByRole('button', { name: 'Show password confirmation', exact: true });
+		await expect.element(named).toHaveAttribute('aria-pressed', 'false');
+		await expect
+			.element(page.getByRole('button', { name: 'Show password', exact: true }))
+			.not.toBeInTheDocument();
+
+		await named.click();
+		await expect
+			.element(page.getByLabelText('Confirm password'))
+			.toHaveAttribute('type', 'text');
+	});
+
 	it('binds its value while hidden and while shown', async () => {
 		const { state, props } = bound('', { 'aria-label': 'Password' });
 		await render(PasswordInput, { props });
