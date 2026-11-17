@@ -9,9 +9,9 @@ from matchmaking.validators import validate_match_format
 
 class Icon(models.TextChoices):
     """
-    The icons a game or queue can show. The API gives the key, and each UI maps
-    it to its own image: frontend/src/lib/ui/icons.ts in the SPA, and
-    `utility.ICON_IMAGES` on the old pages. A new key needs an image in both.
+    The icons a game or queue can show. The API gives the key, and the app maps
+    it to its own image in frontend/src/lib/ui/icons.ts. A new key needs an
+    image there.
     """
 
     PING_PONG = "ping_pong", "Ping pong"

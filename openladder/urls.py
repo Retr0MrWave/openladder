@@ -7,10 +7,9 @@ from openladder import spa
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    # The old pages' addresses, redirected to the app's pages
     path("", include("matchmaking.urls")),
     path("api/v1/", api.urls),
-    # Old endpoints used by the jQuery pages, to be removed with them
-    path("api/", include("matchmaking.api_urls")),
 ]
 
 if settings.DEBUG_TOOLBAR:

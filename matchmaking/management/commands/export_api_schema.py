@@ -1,7 +1,7 @@
 """
 Write the /api/v1 OpenAPI schema that the frontend's typed client is generated from.
 
-Ninja's own `export_openapi_schema` finds the old API unless it's told otherwise,
+Ninja's own `export_openapi_schema` looks for an API at /api/ unless it's told otherwise,
 ends the file without a newline (which the pre-commit hook then adds, so the file
 would never match a fresh export) and has no check mode.
 """

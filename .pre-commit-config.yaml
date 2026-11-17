@@ -1,4 +1,4 @@
-exclude: ^(matchmaking/static/(js|css)/libs/|frontend/src/lib/api/generated/)
+exclude: ^frontend/src/lib/api/generated/
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks

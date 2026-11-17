@@ -13,7 +13,9 @@ uv run pre-commit install
 ```
 
 The hooks run ruff and a few file checks on every commit. CI runs the same
-checks plus the test suite on every pull request.
+checks plus the test suites on every pull request, and a
+[smoke test](README.md#smoke-test) that plays a match against the real web
+server and matchmaker.
 
 The web server and the matchmaker are separate processes.
 `uv run honcho -f Procfile.dev start` runs both. The web server reloads when
@@ -61,8 +63,7 @@ rebase and regenerate them.
 ### Code style
 
 - Python is formatted and linted with [ruff](https://docs.astral.sh/ruff/).
-  Don't add new entries to the `per-file-ignores` list in `pyproject.toml`.
-  That list only records old code that hasn't been cleaned up yet.
+  Don't add `per-file-ignores` to `pyproject.toml`; fix the code instead.
 - Commit model changes together with their migrations
   (`uv run manage.py makemigrations`).
 - Never commit secrets, `.env` files or databases.

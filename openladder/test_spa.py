@@ -9,7 +9,6 @@ from django.core.checks import Error
 from django.core.checks.registry import registry
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 
-from matchmaking import views
 from openladder import checks, spa, urls
 
 MARKER = "spa-shell-marker"
@@ -68,6 +67,7 @@ class SpaTestCase(TestCase):
 class CatchAllTests(SpaTestCase):
     def test_app_routes_get_the_shell(self):
         for path in [
+            "/",
             "/play",
             "/play/3",
             "/play/",
@@ -75,6 +75,9 @@ class CatchAllTests(SpaTestCase):
             "/matches/7",
             "/history",
             "/history?page=2",
+            "/stats",
+            "/stats/1",
+            "/stats/1/",
             "/login",
             "/register",
             "/administrators",
@@ -85,15 +88,12 @@ class CatchAllTests(SpaTestCase):
             with self.subTest(path=path):
                 self.assertShell(self.client.get(path))
 
-    def test_old_pages_keep_their_paths(self):
-        # Until the old pages go, they answer their own paths, with or without the slash
-        response = self.client.get("/")
-        self.assertIs(response.resolver_match.func, views.homepage)
+    def test_old_pages_redirect(self):
+        # The old pages' paths lead to the app's pages (matchmaking/test_legacy_urls.py),
+        # with or without the slash
         response = self.client.get("/home/")
-        self.assertIs(response.resolver_match.func, views.homepage)
+        self.assertRedirects(response, "/", status_code=301, fetch_redirect_response=False)
         for path, location in [
-            ("/stats", "/stats/"),
-            ("/stats/1", "/stats/1/"),
             ("/matchmaking/match/5", "/matchmaking/match/5/"),
             ("/accounts/login?next=/", "/accounts/login/?next=/"),
             ("/home", "/home/"),
@@ -273,7 +273,7 @@ class SpaPathTests(SimpleTestCase):
                 self.assertEqual(bool(re.search(spa.SPA_PATH, path)), expected)
 
     def test_reserved_covers_every_top_level_area(self):
-        # The old pages' "" include keeps precedence until they are deleted
+        # The "" include holds only the old pages' redirects, at paths the app doesn't use
         prefixes = {
             str(pattern.pattern).split("/")[0]
             for pattern in urls.urlpatterns

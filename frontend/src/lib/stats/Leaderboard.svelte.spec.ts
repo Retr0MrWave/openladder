@@ -185,6 +185,9 @@ describe('Leaderboard', () => {
 				num_pages: 2
 			})
 		);
+		// Measure in the app's font. Until it has loaded, the text is laid out in a fallback font,
+		// whose widths depend on the system, and the result on how quickly the font loads
+		await document.fonts.load('1em "Gabarito Variable"');
 		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
 	});
 });

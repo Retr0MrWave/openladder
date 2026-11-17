@@ -3,11 +3,8 @@
 How to run OpenLadder in production on one machine, without Docker.
 
 > [!NOTE]
-> OpenLadder is being modernised. Until the new app replaces the old pages,
-> the old pages still serve `/`, `/stats/` and their other paths, and the new
-> app answers only its own routes, such as `/play`, `/matches/current` and
-> `/history`. A Docker Compose setup is planned, and it will be the supported
-> way to run a public site.
+> A Docker Compose setup is planned, and it will be the supported way to run a
+> public site.
 
 ## What runs
 
@@ -93,6 +90,10 @@ uvicorn's `--workers` sets how many processes answer requests; two suit a
 small server. `--lifespan off` skips a startup step that Django doesn't use.
 The matchmaker's options are in the README's
 [Running the matchmaker](../README.md#running-the-matchmaker).
+
+Players can't change or reset their own password in the app yet. Until they
+can, staff reset it for them in the admin (**Users**, then **Reset password**)
+or with `uv run --no-dev manage.py changepassword USERNAME`.
 
 ### Keeping it running
 
@@ -207,7 +208,15 @@ uv run uvicorn openladder.asgi:application --port 8000 --lifespan off
 ```
 
 and open <http://127.0.0.1:8000/play>. Start the matchmaker the same way to
-play matches.
+play matches. With both running, the smoke test plays a whole match through
+the API, as CI does:
+
+```sh
+uv run scripts/smoke.py http://127.0.0.1:8000
+```
+
+It leaves two new users and their match in the database, so never run it
+against a production database.
 
 ## Source code
 

@@ -49,8 +49,6 @@ matches.
 A rating change is the difference between the displayed ratings before and
 after the match, so the changes add up to the rating.
 
-The old Django pages still show `floor(mu × 100)` until they are removed.
-
 ### Provisional players
 
 A rating whose sigma is above `PROVISIONAL_SIGMA` (6.25, three quarters of a

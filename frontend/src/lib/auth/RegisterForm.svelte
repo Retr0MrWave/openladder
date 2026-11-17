@@ -146,6 +146,7 @@
 			bind:ref={inputs.confirm}
 			name="confirm-password"
 			autocomplete="new-password"
+			toggleLabel="Show password confirmation"
 			oninput={() => (errors.confirm = [])}
 		/>
 	</Field>

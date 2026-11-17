@@ -2,9 +2,9 @@
 The rules for a match's result: reporting, confirming and rejecting scores,
 renaming teams, and concluding the match, which updates its players' ratings.
 
-The JSON API (`matchmaking.api.matches`) and the old match endpoints share
-these rules, and every change to a match's `Score` rows goes through this
-module. Make each change inside `transaction.atomic()`, on the rows that
+The JSON API (`matchmaking.api.matches`) applies these rules, and every
+change to a match's `Score` rows goes through this module. Make each change
+inside `transaction.atomic()`, on the rows that
 `get_match_for_participant(..., for_update=True)` returns: it locks the match
 first, so the changes to one match happen one at a time.
 
@@ -159,8 +159,8 @@ def report_scores(match: Match, scores: Sequence[Score], mine: Score, result: Re
     """
     Record every team's score, reported by `mine`'s player, which counts as
     their confirmation. Everyone else has to confirm it, even if they
-    confirmed an earlier result. A partial report from the old endpoint is
-    overwritten.
+    confirmed an earlier result. A partial report, which the old per-team
+    endpoint could leave, is overwritten.
     """
     status = get_status(match, scores)
     if status == MatchStatus.concluded:
@@ -180,59 +180,25 @@ def report_scores(match: Match, scores: Sequence[Score], mine: Score, result: Re
     conclude_if_confirmed(match, scores)
 
 
-def report_team_score(
-    match: Match, scores: Sequence[Score], mine: Score, team: int, value: int
-) -> None:
-    """
-    Record one team's score, the way the old match room reports a result: one
-    request per team. Like a full report, it counts as the confirmation of
-    `mine`'s player, and everyone else has to confirm again. Two players who
-    report at the same time can mix a result, but someone is then asked to
-    confirm it, and can reject it.
-
-    Raises `TeamMismatch` if the match has no such team.
-    """
-    if match.has_concluded:
-        raise match_concluded()
-    team_rows = [score for score in scores if score.team == team]
-    if not team_rows:
-        raise TeamMismatch(f"The match has no team {team}.")
-    if any(score.score is not None for score in team_rows):
-        raise MatchStateError(
-            ErrorCode.scores_already_reported, "This team's score has already been reported."
-        )
-
-    for score in scores:
-        if score.team == team:
-            score.score = value
-        score.score_confirmed = score.pk == mine.pk
-    Score.objects.bulk_update(scores, ["score", "score_confirmed"])
-    conclude_if_confirmed(match, scores)
-
-
-def confirm_scores(
-    match: Match, scores: Sequence[Score], mine: Score, result: Result | None
-) -> None:
+def confirm_scores(match: Match, scores: Sequence[Score], mine: Score, result: Result) -> None:
     """
     Confirm the reported result as `mine`'s player, and conclude the match
     once every player has confirmed it.
 
     `result` is the result the player saw, which must still be the stored
     one. Confirming a concluded match's final result again changes nothing,
-    so retries succeed. The old endpoint doesn't send a result: with None,
-    whatever is stored is confirmed.
+    so retries succeed.
     """
     status = get_status(match, scores)
     if status == MatchStatus.concluded:
-        if result is None or result_equals(scores, result):
+        if result_equals(scores, result):
             return
         raise match_concluded()
     if status == MatchStatus.awaiting_scores:
         raise scores_not_reported()
-    if result is not None:
-        check_teams(scores, result)
-        if not result_equals(scores, result):
-            raise scores_changed()
+    check_teams(scores, result)
+    if not result_equals(scores, result):
+        raise scores_changed()
 
     if not mine.score_confirmed:
         mine.score_confirmed = True
@@ -240,23 +206,21 @@ def confirm_scores(
     conclude_if_confirmed(match, scores)
 
 
-def reject_scores(match: Match, scores: Sequence[Score], result: Result | None) -> None:
+def reject_scores(match: Match, scores: Sequence[Score], result: Result) -> None:
     """
     Clear the reported result and every confirmation, so that a result can be
     reported again. Any player can reject it, until the match concludes.
 
     `result` is the result the player saw, which must still be the stored
-    one. The old endpoint doesn't send a result: with None, whatever is
-    stored is cleared, even a partial report.
+    one.
     """
     if match.has_concluded:
         raise match_concluded()
-    if result is not None:
-        if get_status(match, scores) == MatchStatus.awaiting_scores:
-            raise scores_not_reported()
-        check_teams(scores, result)
-        if not result_equals(scores, result):
-            raise scores_changed()
+    if get_status(match, scores) == MatchStatus.awaiting_scores:
+        raise scores_not_reported()
+    check_teams(scores, result)
+    if not result_equals(scores, result):
+        raise scores_changed()
 
     for score in scores:
         score.score = None
