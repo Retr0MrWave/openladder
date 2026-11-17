@@ -20,7 +20,7 @@ from matchmaking.ratings import (
 class DisplayTests(SimpleTestCase):
     def test_new_player(self):
         self.assertEqual(display_rating(DEFAULT_MU, DEFAULT_SIGMA), 1500)
-        self.assertEqual(display_rating(25.0, 8.333), 1500)  # what the old pages create
+        self.assertEqual(display_rating(25.0, 8.333), 1500)  # what the old pages created
         self.assertAlmostEqual(ordinal(DEFAULT_MU, DEFAULT_SIGMA), 0)
 
     def test_display_rating(self):

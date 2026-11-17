@@ -12,8 +12,7 @@ Players whose rating is still very uncertain are provisional: they are listed,
 but not ranked.
 
 This module is the only place that turns `mu` and `sigma` into displayed
-values. (The old Django pages still show `floor(mu * 100)` until they are
-removed.)
+values.
 """
 
 from django.db.models import Expression, F, Q

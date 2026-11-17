@@ -1,25 +1,33 @@
-from django.contrib.auth import views as auth_views
-from django.urls import include, path
+"""
+The old pages' addresses, which redirect to the app's pages, so bookmarks and
+links keep working. Only redirects belong here: the app's own routes reach its
+fallback page through openladder.spa's catch-all.
+
+The redirects are permanent and keep the query (`?next=`). `/stats/` and
+`/stats/<id>/` need none: the catch-all serves them, and the app's router drops
+the trailing slash. Old JSON endpoints (`/api/mm/...`) are gone, and 404.
+"""
+
+from django.urls import path
 from django.views.generic import RedirectView
 
-from matchmaking import views
+
+def to(url: str):
+    """A permanent redirect to `url`, with the request's query."""
+    return RedirectView.as_view(url=url, permanent=True, query_string=True)
+
 
 urlpatterns = [
-    path("", views.homepage),
-    path("home/", views.homepage, name="home"),
-    path("accounts/", include("django.contrib.auth.urls")),
-    path("accounts/register/", views.register, name="register"),
-    path("accounts/profile/", RedirectView.as_view(url="/")),
-    path(
-        "logout/",
-        auth_views.LogoutView.as_view(template_name="registration/logout.html"),
-        name="logout",
-    ),
-    path("matchmaking/games/", views.list_games),
-    path("matchmaking/<int:game_id>/", views.list_queues),
-    path("matchmaking/", views.queue_status, name="status"),
-    path("matchmaking/match/<int:match_id>/", views.match_room),
-    path("matchmaking/found_match/", views.found_match),
-    path("stats/", views.stats_home),
-    path("stats/<int:game_id>/", views.game_stats),
+    path("home/", to("/")),
+    path("matchmaking/", to("/")),
+    path("accounts/profile/", to("/")),
+    # Signing out is a POST from the app's account menu
+    path("logout/", to("/")),
+    path("accounts/logout/", to("/")),
+    path("accounts/login/", to("/login")),
+    path("accounts/register/", to("/register")),
+    path("matchmaking/games/", to("/play")),
+    path("matchmaking/<int:game_id>/", to("/play/%(game_id)s")),
+    path("matchmaking/match/<int:match_id>/", to("/matches/%(match_id)s")),
+    path("matchmaking/found_match/", to("/matches/current")),
 ]
