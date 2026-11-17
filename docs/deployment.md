@@ -74,7 +74,7 @@ unprivileged user, with no Linux capabilities and a read-only filesystem.
 - A domain name whose A record points at the server, and its AAAA record too
   if the server has IPv6
 - Ports 80 and 443 open to the internet (and 443/UDP for HTTP/3, optionally).
-  Caddy needs port 80 for the certificate, as well as for redirecting to
+  Caddy uses both to get its certificate, and port 80 to redirect visitors to
   HTTPS.
 
 Docker 27 gives the network between Caddy and the internet IPv6 addresses of
@@ -160,9 +160,10 @@ The site is down from the `stop` until the new web is healthy: the time the
 migrations take, plus about 20 seconds. Open pages carry on by themselves once
 it is back.
 
-Stopping web and the matchmaker first matters: Compose replaces each container
-when its new one is ready to start, without waiting for migrate, so the old
-code could otherwise run for a while on the new schema.
+Stopping web and the matchmaker first matters: Compose stops an old container
+as soon as it has created the new one, without waiting for migrate to finish,
+so the old code could otherwise run on the new schema while the migrations
+run.
 
 If migrate fails, web and the matchmaker stay stopped, and
 `docker compose logs migrate` says why. The migrations before the failing one
@@ -208,7 +209,8 @@ docker compose exec -T db pg_dump -U openladder -Fc openladder \
 `.gitignore` and `.dockerignore` leave out `*.dump` files and `backups/`
 directories anyway, so a dump left in the checkout reaches neither git nor an
 image. To back up every night at 3:30 and keep two weeks of dumps, add a line
-like this with `crontab -e`, as a user who can run `docker`:
+like this, with your checkout's path, with `crontab -e` as a user who can run
+`docker`:
 
 ```
 30 3 * * * cd /srv/openladder && docker compose exec -T db pg_dump -U openladder -Fc openladder > "$HOME/openladder-backups/openladder-$(date +\%F).dump" && find "$HOME/openladder-backups" -name 'openladder-*.dump' -mtime +14 -delete
@@ -315,7 +317,7 @@ and their match in the database, so never run it against a production site.
   `X-Forwarded-Proto`.
 - **400 Bad Request on every page.** The request's host isn't
   `OPENLADDER_DOMAIN`, or your proxy doesn't pass the `Host` header on.
-- **403 `csrf_failed` on every login.** The site is reached under another
+- **403 `csrf_failed` on every form.** The site is reached under another
   origin than `https://<OPENLADDER_DOMAIN>`, or a proxy changes the `Host`
   header. A second origin needs `DJANGO_CSRF_TRUSTED_ORIGINS`.
 - **No certificate.** Check that the domain's DNS records point at this
