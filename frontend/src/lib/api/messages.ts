@@ -21,6 +21,8 @@ export const messages: Record<ErrorCode | ClientCode, string> = {
 	scores_not_reported: 'The result was withdrawn. Report the score again.',
 	scores_changed: 'The result changed. Check it again before you confirm.',
 	validation_error: 'Check the highlighted fields.',
+	// Login and registration, per address: players at a venue may share one
+	too_many_requests: 'Too many attempts from your network. Try again in a few minutes.',
 	network: unreachable,
 	timeout: unreachable,
 	server: 'Something went wrong on our side. Try again in a moment.',

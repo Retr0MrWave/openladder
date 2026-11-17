@@ -8,6 +8,11 @@ or out. `GET /auth/csrf` gives a client the token.
 Passwords are hashed and checked (about 0.1 s each) outside any transaction:
 on SQLite, an open transaction would block every other writer, including the
 matchmaker, until it ends.
+
+Logging in and registering are rate-limited per client address
+(`settings.THROTTLE_RATES`, `throttling.py`): they check passwords, which is
+slow on purpose, and logging in is how passwords get guessed. The admin's
+login form counts against the same limit as logging in here.
 """
 
 from django.contrib.auth import authenticate, get_user_model, login, logout
@@ -23,6 +28,7 @@ from matchmaking.api.common import user_ref
 from matchmaking.api.errors import ApiError, ErrorCode, error_responses, field_error
 from matchmaking.api.schemas import UserOut
 from matchmaking.api.security import csrf_auth
+from matchmaking.api.throttling import FixedWindowThrottle
 
 router = Router(tags=["auth"])
 
@@ -95,7 +101,10 @@ def get_csrf_token(request: HttpRequest):
 
 
 @router.post(
-    "/auth/login", auth=csrf_auth, response={200: UserOut, **error_responses(400, 403, 422)}
+    "/auth/login",
+    auth=csrf_auth,
+    throttle=FixedWindowThrottle("login"),
+    response={200: UserOut, **error_responses(400, 403, 422, 429)},
 )
 def log_in(request: HttpRequest, payload: LoginIn):
     """
@@ -104,6 +113,10 @@ def log_in(request: HttpRequest, payload: LoginIn):
     ignored, and they are NFKC-normalised. A wrong username or password, or a
     deactivated account, returns 400 `invalid_credentials`. The response sets
     new session and CSRF cookies.
+
+    Too many attempts from one address (30 a minute by default, counted with
+    the admin's login form) return 429 `too_many_requests`, with the seconds
+    to wait in `Retry-After`.
     """
     # No username has a NUL character, and PostgreSQL refuses one in a query
     user = None
@@ -127,13 +140,21 @@ def log_out(request: HttpRequest):
     return Status(204, None)
 
 
-@router.post("/auth/register", auth=csrf_auth, response={201: UserOut, **error_responses(403, 422)})
+@router.post(
+    "/auth/register",
+    auth=csrf_auth,
+    throttle=FixedWindowThrottle("register"),
+    response={201: UserOut, **error_responses(403, 422, 429)},
+)
 def register(request: HttpRequest, payload: RegisterIn):
     """
     Create an account and log in to it, switching users if someone else is
     logged in. Every problem with the username and the password is returned
     at once, as 422 errors at `username` and `password`. The response sets new
     session and CSRF cookies.
+
+    Too many registrations from one address (60 an hour by default) return 429
+    `too_many_requests`, with the seconds to wait in `Retry-After`.
     """
     form = UserCreationForm(
         data={

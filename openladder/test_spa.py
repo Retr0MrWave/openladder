@@ -142,7 +142,8 @@ class CatchAllTests(SpaTestCase):
             "/api/mm/nope/",
             "/ws",
             "/ws/v1/live",
-            "/healthz",
+            # /healthz itself is the health check's (openladder/test_health.py)
+            "/healthz/",
             "/healthz/x",
             "/static",
             "/static/missing.css",

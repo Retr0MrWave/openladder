@@ -74,9 +74,19 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
           }
         },
-        "description": "Log in, switching users if someone else is logged in. Usernames are\ncase-sensitive, and cleaned as at registration: surrounding whitespace is\nignored, and they are NFKC-normalised. A wrong username or password, or a\ndeactivated account, returns 400 `invalid_credentials`. The response sets\nnew session and CSRF cookies.",
+        "description": "Log in, switching users if someone else is logged in. Usernames are\ncase-sensitive, and cleaned as at registration: surrounding whitespace is\nignored, and they are NFKC-normalised. A wrong username or password, or a\ndeactivated account, returns 400 `invalid_credentials`. The response sets\nnew session and CSRF cookies.\n\nToo many attempts from one address (30 a minute by default, counted with\nthe admin's login form) return 429 `too_many_requests`, with the seconds\nto wait in `Retry-After`.",
         "tags": [
           "auth"
         ],
@@ -163,9 +173,19 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
           }
         },
-        "description": "Create an account and log in to it, switching users if someone else is\nlogged in. Every problem with the username and the password is returned\nat once, as 422 errors at `username` and `password`. The response sets new\nsession and CSRF cookies.",
+        "description": "Create an account and log in to it, switching users if someone else is\nlogged in. Every problem with the username and the password is returned\nat once, as 422 errors at `username` and `password`. The response sets new\nsession and CSRF cookies.\n\nToo many registrations from one address (60 an hour by default) return 429\n`too_many_requests`, with the seconds to wait in `Retry-After`.",
         "tags": [
           "auth"
         ],
@@ -1386,7 +1406,8 @@
           "scores_already_reported",
           "scores_not_reported",
           "scores_changed",
-          "validation_error"
+          "validation_error",
+          "too_many_requests"
         ],
         "title": "ErrorCode",
         "type": "string"

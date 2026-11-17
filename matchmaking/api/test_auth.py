@@ -604,9 +604,9 @@ class AuthOpenApiTests(TestCase):
         paths = self.schema["paths"]
         expected = {
             (CSRF_URL, "get"): ({200}, None),
-            (LOGIN_URL, "post"): ({200, 400, 403, 422}, [{"CsrfAuth": []}]),
+            (LOGIN_URL, "post"): ({200, 400, 403, 422, 429}, [{"CsrfAuth": []}]),
             (LOGOUT_URL, "post"): ({204, 403}, [{"CsrfAuth": []}]),
-            (REGISTER_URL, "post"): ({201, 403, 422}, [{"CsrfAuth": []}]),
+            (REGISTER_URL, "post"): ({201, 403, 422, 429}, [{"CsrfAuth": []}]),
             (ME_URL, "get"): ({200, 401}, [{"SessionAuth": []}]),
         }
         for (url, method), (statuses, security) in expected.items():

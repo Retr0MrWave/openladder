@@ -861,6 +861,22 @@ class ConfirmTests(MatchTestCase):
             "\n".join(query["sql"] for query in queries),
         )
 
+    def test_creates_missing_ratings_in_one_order(self):
+        # PostgreSQL keeps a new rating's row locked until the transaction
+        # ends, so two conclusions must create the ratings they need in one
+        # order too: by user, whatever the team order
+        match = make_match(self.singles, [[self.bob], [self.alice]], scores=[6, 3])
+        Score.objects.filter(match=match, user=self.bob).update(score_confirmed=True)
+        Rating.objects.filter(user__in=[self.alice, self.bob]).delete()
+        with mock.patch.object(
+            Rating.objects, "get_or_create", wraps=Rating.objects.get_or_create
+        ) as create:
+            self.assert_ok(self.confirm(match.pk, result(6, 3)))
+
+        created_for = [call.kwargs["user_id"] for call in create.call_args_list]
+        self.assertEqual(created_for, sorted([self.alice.pk, self.bob.pk]))
+        self.assertEqual(Rating.objects.filter(user__in=[self.alice, self.bob]).count(), 2)
+
     def test_rolls_back_on_error(self):
         # The confirmation, the conclusion and the ratings are saved together,
         # or not at all

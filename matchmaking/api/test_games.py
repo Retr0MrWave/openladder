@@ -1,5 +1,7 @@
 from http import HTTPStatus
 
+from django.core.management.color import no_style
+from django.db import connection
 from django.test import TestCase
 
 from matchmaking.api import api
@@ -33,6 +35,11 @@ class GamesTestCase(TestCase):
             queue_id=3, game=cls.chess, queue_name="Threes", match_format=[1, 1, 1]
         )
         cls.croquet = Game.objects.create(game_id=3, game_name="Croquet")
+        # Explicit ids don't move PostgreSQL's sequences: move them past these
+        # ids, or the next game or queue created without one would collide
+        with connection.cursor() as cursor:
+            for sql in connection.ops.sequence_reset_sql(no_style(), [Game, Queue]):
+                cursor.execute(sql)
 
         cls.alice = make_user("alice")
 

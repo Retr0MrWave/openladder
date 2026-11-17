@@ -26,7 +26,8 @@ def run_python(code: str, env: dict[str, str]) -> str:
     base = {
         key: value
         for key, value in os.environ.items()
-        if not key.startswith("DJANGO_") and key != "DATABASE_URL"
+        if not key.startswith(("DJANGO_", "OPENLADDER_"))
+        and key not in ("DATABASE_URL", "REDIS_URL")
     }
     result = subprocess.run(
         [sys.executable, "-c", f"{IGNORE_DOT_ENV}\n{textwrap.dedent(code)}"],
@@ -41,16 +42,24 @@ def run_python(code: str, env: dict[str, str]) -> str:
     return result.stdout
 
 
-def load_settings(**env: str) -> dict:
-    """The settings a process with this environment gets."""
-    code = """
+HTTPS_SETTINGS = [
+    "DEBUG",
+    "SECURE_SSL_REDIRECT",
+    "SESSION_COOKIE_SECURE",
+    "CSRF_COOKIE_SECURE",
+    "SECURE_HSTS_SECONDS",
+    "SECURE_HSTS_INCLUDE_SUBDOMAINS",
+    "SECURE_HSTS_PRELOAD",
+]
+
+
+def load_settings(names: list[str] = HTTPS_SETTINGS, **env: str) -> dict:
+    """The settings `names` that a process with this environment gets (None if unset)."""
+    code = f"""
         import json
         from openladder import settings
-        names = [
-            "DEBUG", "SECURE_SSL_REDIRECT", "SESSION_COOKIE_SECURE", "CSRF_COOKIE_SECURE",
-            "SECURE_HSTS_SECONDS", "SECURE_HSTS_INCLUDE_SUBDOMAINS", "SECURE_HSTS_PRELOAD",
-        ]
-        print(json.dumps({name: getattr(settings, name, None) for name in names}))
+        names = {names!r}
+        print(json.dumps({{name: getattr(settings, name, None) for name in names}}, default=str))
     """
     return json.loads(run_python(code, env))
 
@@ -99,3 +108,128 @@ class HttpsSettingsTests(SimpleTestCase):
         """
         output = run_python(code, PRODUCTION | {"DJANGO_SETTINGS_MODULE": "openladder.settings"})
         self.assertIn("no issues", output)
+
+
+POSTGRES = "postgres://openladder:secret@db:5432/openladder"
+
+
+class DatabaseSettingsTests(SimpleTestCase):
+    def test_postgres_connections_are_pooled(self):
+        # Under ASGI each request thread has its own connection
+        loaded = load_settings(["DATABASES"], **PRODUCTION, DATABASE_URL=POSTGRES)
+        database = loaded["DATABASES"]["default"]
+        self.assertEqual(database["ENGINE"], "django.db.backends.postgresql")
+        self.assertEqual(database["CONN_MAX_AGE"], 0)  # the pool requires it
+        self.assertEqual(
+            database["OPTIONS"]["pool"], {"min_size": 1, "max_size": 10, "timeout": 10}
+        )
+
+    def test_sqlite_isnt_pooled(self):
+        database = load_settings(["DATABASES"], **PRODUCTION)["DATABASES"]["default"]
+        self.assertEqual(database["ENGINE"], "django.db.backends.sqlite3")
+        self.assertEqual(database["OPTIONS"], {"transaction_mode": "IMMEDIATE"})
+
+
+class CacheSettingsTests(SimpleTestCase):
+    def test_redis(self):
+        loaded = load_settings(["CACHES"], **PRODUCTION, REDIS_URL="redis://redis:6379/0")
+        self.assertEqual(
+            loaded["CACHES"],
+            {
+                "default": {
+                    "BACKEND": "django.core.cache.backends.redis.RedisCache",
+                    "LOCATION": "redis://redis:6379/0",
+                    "KEY_PREFIX": "openladder",
+                    # A dead Redis must not hold up a login for long
+                    "OPTIONS": {"socket_connect_timeout": 1, "socket_timeout": 1},
+                }
+            },
+        )
+
+    def test_without_redis(self):
+        # Django's default: a cache in each process's memory
+        self.assertIsNone(load_settings(["CACHES"], **PRODUCTION)["CACHES"])
+
+
+class ProxyAndKeySettingsTests(SimpleTestCase):
+    NAMES = ["NINJA_NUM_PROXIES", "SECRET_KEY_FALLBACKS", "CSRF_TRUSTED_ORIGINS"]
+
+    def test_defaults(self):
+        self.assertEqual(
+            load_settings(self.NAMES, **PRODUCTION),
+            {
+                # Never X-Forwarded-For itself: uvicorn applies a trusted proxy's
+                "NINJA_NUM_PROXIES": 0,
+                "SECRET_KEY_FALLBACKS": [],
+                "CSRF_TRUSTED_ORIGINS": [],
+            },
+        )
+
+    def test_from_the_environment(self):
+        loaded = load_settings(
+            self.NAMES,
+            **PRODUCTION,
+            DJANGO_SECRET_KEY_FALLBACKS="old-key-1,old-key-2",
+            DJANGO_CSRF_TRUSTED_ORIGINS="https://ladder.example.com,https://www.example.com",
+        )
+        self.assertEqual(loaded["SECRET_KEY_FALLBACKS"], ["old-key-1", "old-key-2"])
+        self.assertEqual(
+            loaded["CSRF_TRUSTED_ORIGINS"],
+            ["https://ladder.example.com", "https://www.example.com"],
+        )
+
+
+class ThrottleSettingsTests(SimpleTestCase):
+    def test_defaults(self):
+        self.assertEqual(
+            load_settings(["THROTTLE_RATES"], **PRODUCTION)["THROTTLE_RATES"],
+            {"login": "30/minute", "register": "60/hour"},
+        )
+
+    def test_from_the_environment(self):
+        loaded = load_settings(
+            ["THROTTLE_RATES"],
+            **PRODUCTION,
+            OPENLADDER_THROTTLE_LOGIN="5/minute",
+            OPENLADDER_THROTTLE_REGISTER="10/day",
+        )
+        self.assertEqual(loaded["THROTTLE_RATES"], {"login": "5/minute", "register": "10/day"})
+
+
+class LoggingSettingsTests(SimpleTestCase):
+    def loggers(self, **env: str) -> dict:
+        return load_settings(["LOGGING"], **PRODUCTION, **env)["LOGGING"]["loggers"]
+
+    def test_levels(self):
+        loggers = self.loggers()
+        self.assertEqual(loggers["matchmaking"]["level"], "INFO")
+        self.assertEqual(loggers["django"]["level"], "INFO")
+        self.assertEqual(loggers["django.security.DisallowedHost"]["handlers"], ["null"])
+
+        loggers = self.loggers(DJANGO_LOG_LEVEL="DEBUG")
+        self.assertEqual(loggers["matchmaking"]["level"], "DEBUG")
+        self.assertEqual(loggers["openladder"]["level"], "DEBUG")
+
+
+def deploy_check_ids(tags: list[str], **env: str) -> list[str]:
+    """The ids of the deploy checks with these tags that fail in a process with this environment."""
+    code = f"""
+        import django
+        from django.core.checks import run_checks
+        django.setup()
+        messages = run_checks(tags={tags!r}, include_deployment_checks=True)
+        print(" ".join(message.id for message in messages))
+    """
+    return run_python(code, env | {"DJANGO_SETTINGS_MODULE": "openladder.settings"}).split()
+
+
+class RedisDeployCheckTests(SimpleTestCase):
+    def test_warns_without_redis(self):
+        self.assertEqual(deploy_check_ids(["caches"], **PRODUCTION), ["openladder.W010"])
+
+    def test_quiet_with_redis(self):
+        ids = deploy_check_ids(["caches"], **PRODUCTION, REDIS_URL="redis://redis:6379/0")
+        self.assertEqual(ids, [])
+
+    def test_quiet_in_development(self):
+        self.assertEqual(deploy_check_ids(["caches"], DJANGO_DEBUG="true"), [])

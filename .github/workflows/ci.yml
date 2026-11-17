@@ -21,6 +21,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       DJANGO_SECRET_KEY: ci-only-not-secret
+      # Nothing listens there: the settings configure Redis as on a developer's machine, so a
+      # test that reached it instead of the tests' own cache would fail
+      REDIS_URL: redis://127.0.0.1:9/0
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.2
@@ -34,6 +37,35 @@ jobs:
           uv run coverage report --format=markdown --skip-covered >> "$GITHUB_STEP_SUMMARY"
       # pytest skips dot-directories unless they're named
       - run: uv run pytest .github/scripts
+
+  # The tests again on PostgreSQL, the production database: real row locks, sequences, and no
+  # order without ORDER BY. Tests that only make sense on SQLite skip themselves.
+  test-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: openladder
+          POSTGRES_USER: openladder
+          POSTGRES_PASSWORD: ci-only-not-secret
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U openladder -d openladder"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      DJANGO_SECRET_KEY: ci-only-not-secret
+      DATABASE_URL: postgres://openladder:ci-only-not-secret@127.0.0.1:5432/openladder
+      REDIS_URL: redis://127.0.0.1:9/0
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.2
+      - run: uv sync --locked
+      - run: uv run manage.py check
+      - run: uv run manage.py migrate
+      - run: uv run manage.py makemigrations --check --dry-run
+      - run: uv run pytest
 
   frontend:
     runs-on: ubuntu-latest
@@ -63,9 +95,14 @@ jobs:
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
     env:
       DJANGO_DEBUG: "false"
       DJANGO_ALLOWED_HOSTS: 127.0.0.1
+      REDIS_URL: redis://127.0.0.1:6379/0
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.2
@@ -91,15 +128,8 @@ jobs:
           nohup uv run --no-dev uvicorn openladder.asgi:application --host 127.0.0.1 --port 8000 --lifespan off > "$RUNNER_TEMP/web.log" 2>&1 &
           nohup uv run --no-dev manage.py run_matchmaker > "$RUNNER_TEMP/matchmaker.log" 2>&1 &
       - name: Wait for the app server
-        # Sent as a TLS proxy forwards it, or the HTTPS redirect would answer
-        run: |
-          for _ in $(seq 30); do
-            status=$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8000/api/v1/games || true)
-            if [ "$status" = 401 ]; then exit 0; fi
-            sleep 1
-          done
-          echo "The app server didn't start"
-          exit 1
+        # The health check answers plain HTTP, before the HTTPS redirect
+        run: timeout 30 sh -c 'until curl -fs http://127.0.0.1:8000/healthz; do sleep 1; done'
       - run: uv run scripts/smoke.py http://127.0.0.1:8000 --forwarded-proto https
       - name: Show the processes' logs
         if: failure()

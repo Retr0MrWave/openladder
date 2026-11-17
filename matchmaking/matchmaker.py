@@ -261,7 +261,11 @@ def lock_handicaps(game: Game, team_sizes: Sequence[int]) -> dict[int, FormatHan
     locked = {handicap.team_size: handicap for handicap in handicaps}
     missing = [size for size in sizes if size not in locked]
     if missing:
-        # Another match of the format may be creating them at the same time
+        # Another match of the format may be creating them at the same time.
+        # PostgreSQL then makes this insert wait until that transaction ends
+        # and skips the rows it committed; the query below is a new statement,
+        # so it sees them and waits for their lock. Both insert in size order,
+        # so neither can wait for a row that the other has yet to insert.
         FormatHandicap.objects.bulk_create(
             [
                 FormatHandicap(
