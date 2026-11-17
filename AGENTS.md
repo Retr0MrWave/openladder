@@ -7,11 +7,17 @@ CONTRIBUTING.md applies to agents too.
 ## Project
 
 OpenLadder is a Django app for matchmaking and skill ratings in real-world
-games and sports. [docs/ratings.md](docs/ratings.md) explains the rating
-model, fairness and the replay command, including legal limits on what the
-rating code may do.
+games and sports: a SvelteKit single-page app backed by a Django Ninja JSON
+API. [docs/ratings.md](docs/ratings.md) explains the rating model, fairness
+and the replay command, including legal limits on what the rating code may
+do. [docs/deployment.md](docs/deployment.md) explains how production runs it.
 
 - `openladder/`: Django project (settings, root URLs, WSGI/ASGI)
+  - `spa.py`: serves the app's build. WhiteNoise serves its files; this
+    catch-all, the last URL pattern, answers every app route with its
+    `200.html`, except under the reserved prefixes (`api`, `admin`,
+    `static`, ...)
+  - `checks.py`: deploy checks for the build and `collectstatic`
 - `matchmaking/`: the main app
   - `models.py`: games, queues, tickets (players queueing), matches,
     scores, ratings, format handicaps
@@ -19,31 +25,27 @@ rating code may do.
     updates with openskill; the model's options are set once, on `MODEL`
   - `ratings.py`: the only place that turns `mu`/`sigma` into displayed
     ratings and deltas, rating order and the provisional rule
-  - `views.py` + `templates/`: server-rendered pages
-  - `api/`: the new Django Ninja API under `/api/v1/`, one router per area.
+  - `scoring.py`: the rules for reporting, confirming and rejecting a
+    match's result
+  - `api/`: the Django Ninja API under `/api/v1/`, one router per area.
     Shared modules:
     - `security.py`: `session_auth` (the default) and `csrf_auth` (login,
       register, logout); `auth=None` only on GET endpoints
     - `errors.py`: the error format, `ErrorCode` and `error_responses()`
     - `schemas.py` / `common.py`: shared schemas and helpers
     - `testing.py`: test helpers (users, queues, matches, CSRF clients)
-  - `api_views.py` / `api_urls.py`: old JSON endpoints used by the page scripts
-  - `static/js/matchmaking/`: jQuery frontend code (`static/*/libs/` is
-    vendored, so never edit it)
+  - `urls.py`: only redirects, from the old pages' addresses to the app's
   - `management/commands/`: `run_matchmaker` (the matchmaker's own process),
     `seed_demo`, `recompute_ratings` (replays the match history)
-- `frontend/`: the new SvelteKit SPA (TypeScript, Tailwind), built with
-  `adapter-static`. Config is in `vite.config.ts`; there is no
-  `svelte.config.js` since SvelteKit 3
-
-The frontend is being migrated to a SvelteKit SPA styled with Tailwind, backed
-by a Django Ninja JSON API. Check the GitHub issues before starting on
-anything in that area.
+- `frontend/`: the SvelteKit SPA (TypeScript, Tailwind), built with
+  `adapter-static` into `frontend/build/`, which Django serves. Config is in
+  `vite.config.ts`; there is no `svelte.config.js` since SvelteKit 3
+- `scripts/smoke.py`: plays a match through `/api/v1` against a running web
+  server and matchmaker (CI's `smoke` job); standard library only
 
 In `frontend/src/`, `routes/(public)/` holds the sign-in pages and
-`routes/(app)/` every page behind the auth guard, inside the shell. Every
-route exists, as a stub until its issue replaces it. `lib/api/` is the
-generated client (`run()` in components and stores, `need()` in loads),
+`routes/(app)/` every page behind the auth guard, inside the shell.
+`lib/api/` is the generated client (`run()` in components and stores, `need()` in loads),
 `lib/ui/` the generic components, `lib/shell/` and `lib/home/` the shell and
 Home, `lib/stores/` the session and the live queue status, `lib/live/` polling
 and push, `lib/nav.ts` the typed links and `lib/testing/` the spec helpers.
@@ -81,6 +83,7 @@ uv run pytest                                 # tests
 uv run pytest --cov --cov-report=term-missing # tests with a coverage report, as in CI
 uv run ruff check . && uv run ruff format .   # lint + format
 uv run manage.py makemigrations --check --dry-run
+uv run scripts/smoke.py http://127.0.0.1:8000 # a whole match against honcho, after `pnpm build`
 uv add <pkg>  /  uv add --dev <pkg>           # dependencies (never pip)
 ```
 

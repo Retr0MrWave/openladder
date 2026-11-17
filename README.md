@@ -8,8 +8,8 @@ update automatically and feed per-game leaderboards and rating history graphs.
 [docs/ratings.md](docs/ratings.md) explains how ratings work.
 
 > [!NOTE]
-> OpenLadder is being modernised: the frontend is moving to SvelteKit and the
-> backend to a typed JSON API. Expect breaking changes until the first release.
+> OpenLadder hasn't had its first release yet. Expect breaking changes until
+> then.
 
 ## Features
 
@@ -25,8 +25,10 @@ update automatically and feed per-game leaderboards and rating history graphs.
 
 ## Getting started
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/). It
-installs the right Python version and all dependencies for you.
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/), which
+installs the right Python version and all Python dependencies for you, and
+for the app itself [Node.js](https://nodejs.org/) 24 or later and
+[pnpm](https://pnpm.io/installation).
 
 ```sh
 git clone https://github.com/Retr0MrWave/openladder.git
@@ -35,28 +37,45 @@ cp .env.example .env                 # local development settings
 uv run manage.py migrate             # create the SQLite database
 uv run manage.py seed_demo           # add some demo games and queues
 uv run manage.py createsuperuser     # create an admin account
+pnpm --dir frontend install          # the app's dependencies
 uv run honcho -f Procfile.dev start  # start the web server and the matchmaker
 ```
 
-Then open <http://127.0.0.1:8000>. Press Ctrl+C to stop both.
-
 [honcho](https://honcho.readthedocs.io/) runs the two processes listed in
-[`Procfile.dev`](Procfile.dev): Django's development server and the matchmaker.
-With the web server alone you can browse the site, but no matches will be
-made.
+[`Procfile.dev`](Procfile.dev): Django's development server, which serves the
+API and the admin, and the matchmaker. With the web server alone you can
+browse the site, but no matches will be made.
+
+The app is a SvelteKit single-page app in `frontend/`. In a second terminal,
+start its development server:
+
+```sh
+pnpm --dir frontend dev  # http://localhost:5173
+```
+
+Then open <http://localhost:5173>. It reloads as you edit the app, and
+forwards `/api`, `/admin` and `/static` to Django on port 8000. Press Ctrl+C in
+each terminal to stop.
+
+Django serves the app at <http://127.0.0.1:8000> as well, from its last build
+(`pnpm --dir frontend build`), the way a production server does. Without a
+build, its pages say how to make one.
 
 ### Playing a test match
 
 A match needs at least as many players as the queue's format, so you need
-several accounts logged in at once. The easiest way is a normal window plus a
+several accounts signed in at once. The easiest way is a normal window plus a
 private window (or a second browser):
 
-1. Register a different account in each window.
-2. In both, go to **Matchmaking**, start queueing and pick **Tennis →
-   Singles** (a 1v1 queue).
-3. When a match is found, both players go to the match room.
-4. One player submits the score, and everyone else confirms it. Ratings update
-   once all players have confirmed.
+1. Create a different account in each window (**Create one** on the sign-in
+   page).
+2. In both, go to **Play**, pick **Tennis** and choose **Find match** on
+   **Singles** (a 1v1 queue).
+3. When the matchmaker has matched the two of you, choose **Open match** to go
+   to the match room.
+4. One player reports the score, and everyone else confirms it. Ratings update
+   once all players have confirmed, and **History** and **Stats** show the
+   match.
 
 The other demo queues need more players: Doubles needs 4, and the TestGame
 queues need 3.
@@ -64,8 +83,13 @@ queues need 3.
 ### Admin panel
 
 The admin panel lives at <http://127.0.0.1:8000/admin/> and isn't linked from
-the site. Log in with the superuser you created to add or edit games, queues
+the app. Log in with the superuser you created to add or edit games, queues
 and matches, or to give other users staff access.
+
+Players can't change or reset their own password yet
+([#48](https://github.com/Retr0MrWave/openladder/issues/48)). Until they can,
+staff reset it for them: open the user under **Users** in the admin and choose
+**Reset password**, or run `uv run manage.py changepassword USERNAME`.
 
 A queue's **match format** is a comma-separated list of team sizes, for
 example `1,1` for 1v1 or `2,2` for 2v2. It needs at least two teams, each of
@@ -106,24 +130,10 @@ after upgrading to the openskill-based ratings;
 The JSON API lives under `/api/v1/`. In debug mode, its interactive docs are
 at <http://127.0.0.1:8000/api/v1/docs>.
 
-### New frontend
+### Deploying
 
-The SvelteKit app that will replace the current pages lives in `frontend/`.
-It needs [Node.js](https://nodejs.org/) 24 or later and
-[pnpm](https://pnpm.io/installation):
-
-```sh
-cd frontend
-pnpm install
-pnpm exec playwright install --only-shell chromium  # browser for the component tests
-pnpm dev                                            # http://localhost:5173
-```
-
-The dev server forwards `/api`, `/admin` and `/static` to Django on port 8000,
-so keep honcho running alongside it. Until the app has its own
-login page, log in on the Django site at <http://localhost:8000>. Browsers
-share cookies between ports on the same host name, so the session carries over
-to the dev server.
+[docs/deployment.md](docs/deployment.md) explains how to run OpenLadder in
+production.
 
 ## Development
 
@@ -137,6 +147,7 @@ uv run ruff format .       # format
 In `frontend/`:
 
 ```sh
+pnpm exec playwright install --only-shell chromium  # once: the browser for the component tests
 pnpm lint    # Prettier and ESLint
 pnpm format  # format with Prettier
 pnpm check   # type-check
@@ -146,6 +157,22 @@ pnpm build   # static build in frontend/build/
 
 After changing anything in `matchmaking/api/`, run
 `pnpm --dir frontend api:gen` and commit `frontend/src/lib/api/generated/`.
+
+### Smoke test
+
+[`scripts/smoke.py`](scripts/smoke.py) plays a whole match against a running
+web server and matchmaker, through the API, as CI's `smoke` job does. It also
+checks how Django serves the app's build:
+
+```sh
+pnpm --dir frontend build
+uv run honcho -f Procfile.dev start            # in another terminal
+uv run scripts/smoke.py http://127.0.0.1:8000
+```
+
+Each run registers two new users (`smoke-…`), who stay in the database with
+their match, so only run it against a development or staging database, never
+a production one.
 
 Configuration is read from environment variables or a `.env` file; see
 [`.env.example`](.env.example) for the options.
