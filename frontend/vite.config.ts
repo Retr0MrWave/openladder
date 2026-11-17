@@ -16,8 +16,9 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			// Build a single-page app: every route is served by the fallback page
-			adapter: adapter({ fallback: '200.html' })
+			// Build a single-page app: every route is served by the fallback page. `precompress`
+			// writes .br and .gz copies of each file, which Django's WhiteNoise serves as they are
+			adapter: adapter({ fallback: '200.html', precompress: true })
 		})
 	],
 	server: {
