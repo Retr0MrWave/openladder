@@ -1,0 +1,19 @@
+# Your own reverse proxy instead of Caddy (docs/deployment.md, "Your own reverse proxy"). Copy it
+# to compose.override.yaml next to compose.yaml, which Compose then reads by itself.
+services:
+  caddy:
+    profiles: [disabled] # never started
+  web:
+    ports: ["127.0.0.1:8000:8000"] # loopback only: never publish this port on a public interface
+    environment:
+      # Your proxy reaches web through Docker's port proxy, so from the edge network's gateway.
+      # Trust forwarded headers from this subnet only: uvicorn then takes the last address your
+      # proxy added, never one a client wrote. For a proxy on another machine, publish the port
+      # on a private interface instead and add the proxy's address here, comma-separated
+      FORWARDED_ALLOW_IPS: "172.31.250.0/24"
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24 # if it collides with a network on this host, change it in both places

@@ -136,3 +136,46 @@ jobs:
         run: |
           echo "::group::App server"; cat "$RUNNER_TEMP/web.log"; echo "::endgroup::"
           echo "::group::Matchmaker"; cat "$RUNNER_TEMP/matchmaker.log"; echo "::endgroup::"
+
+  # The production stack from compose.yaml, installed as docs/deployment.md says, then a whole match
+  # through Caddy. With localhost as the domain Caddy uses its own certificate authority, so this
+  # also covers TLS, the proxy headers, Secure cookies and the CSRF check over HTTPS, the dropped
+  # capabilities and the two networks, and the client address the rate limit sees behind Caddy.
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.2
+      - name: Write a throwaway .env
+        run: |
+          { echo "OPENLADDER_DOMAIN=localhost"
+            echo "DJANGO_SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe(50))')"
+            echo "POSTGRES_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+            # Small, so the smoke test reaches it in a few logins
+            echo "OPENLADDER_THROTTLE_LOGIN=5/minute"; } > .env
+          chmod 600 .env
+      - run: docker compose up --detach --build
+      # Through Caddy, so TLS and the proxy are up too. Not `up --wait`, whose handling of the
+      # one-shot migrate service has varied between Compose releases
+      - name: Wait for the site
+        run: timeout 300 sh -c 'until curl -kfs https://localhost/healthz; do sleep 3; done'
+      - run: docker compose exec -T web python manage.py check --deploy --fail-level WARNING
+      - run: docker compose exec -T web python manage.py seed_demo
+      # --check-throttle: logins that claim other addresses in X-Forwarded-For still reach the
+      # limit through Caddy, and the app server's processes share the count in Redis
+      - run: uv run scripts/smoke.py https://localhost --insecure --check-throttle 5
+      - name: Start again on the same volumes
+        run: |
+          docker compose down
+          docker compose up --detach
+          timeout 300 sh -c 'until curl -kfs https://localhost/healthz; do sleep 3; done'
+      - run: uv run scripts/smoke.py https://localhost --insecure
+      - name: Show the services' state and logs
+        if: failure()
+        run: |
+          docker compose ps --all
+          docker compose logs --no-color
+      - name: Remove the stack and its volumes
+        if: always()
+        run: docker compose down --volumes

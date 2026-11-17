@@ -1,0 +1,170 @@
+# OpenLadder in production: docs/deployment.md explains the setup. Copy deploy/env.example to
+# .env next to this file and fill it in, then run `docker compose up -d --build`.
+#
+#   Internet ──80/443──► caddy (TLS) ──► web (uvicorn: the app, the API, the admin)
+#                                         │
+#                        matchmaker ──────┼──► db (PostgreSQL)
+#                        migrate ─────────┴──► redis (rate-limit counters)
+#
+# No top-level `name:`: the project is named by COMPOSE_PROJECT_NAME in .env, else by this
+# directory, so another checkout on the same host (staging, a worktree) never shares this one's
+# containers, volumes or image.
+
+x-app: &app
+  # No `image:`: Compose names the build after the project, so each checkout has its own
+  build:
+    context: .
+    args:
+      # The app's "Source code" link: a modified copy that serves people must set it (AGPL §13)
+      VITE_SOURCE_URL: ${VITE_SOURCE_URL:-}
+  init: true # forwards signals and reaps zombies
+  restart: unless-stopped
+  read_only: true # nothing writes to disk: no uploads, static files in the image, logs to stdout
+  tmpfs: [/tmp]
+  cap_drop: [ALL] # an unprivileged user (uid 10001), which needs no capabilities
+  security_opt: ["no-new-privileges:true"]
+  networks: [backend]
+  logging: &logging
+    driver: local # rotated: 5 files of 20 MB per container
+  environment: &app-env
+    # Pinned, so that no .env can turn debug mode on in production
+    DJANGO_DEBUG: "false"
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set DJANGO_SECRET_KEY in .env}
+    DJANGO_SECRET_KEY_FALLBACKS: ${DJANGO_SECRET_KEY_FALLBACKS:-}
+    DJANGO_ALLOWED_HOSTS: ${OPENLADDER_DOMAIN:?set OPENLADDER_DOMAIN in .env}
+    DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}
+    DJANGO_HSTS_SECONDS: ${DJANGO_HSTS_SECONDS:-31536000}
+    DJANGO_LOG_LEVEL: ${DJANGO_LOG_LEVEL:-INFO}
+    DATABASE_URL: postgres://openladder:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/openladder
+    REDIS_URL: redis://redis:6379/0
+    OPENLADDER_THROTTLE_LOGIN: ${OPENLADDER_THROTTLE_LOGIN:-30/minute}
+    OPENLADDER_THROTTLE_REGISTER: ${OPENLADDER_THROTTLE_REGISTER:-60/hour}
+  depends_on: &app-deps
+    db:
+      condition: service_healthy
+    # Started, not healthy: Redis only speeds things up and shares the rate-limit counters. The
+    # app works without it, so a sick Redis must not keep web or the matchmaker from starting
+    redis:
+      condition: service_started
+
+services:
+  caddy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      OPENLADDER_DOMAIN: ${OPENLADDER_DOMAIN:?set OPENLADDER_DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # the certificates: keep this volume, or Let's Encrypt's rate limits bite
+      - caddy_config:/config
+    networks: [edge] # reaches web only, never PostgreSQL or Redis
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE] # ports 80 and 443
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      web:
+        condition: service_healthy
+    logging: *logging
+
+  # One-shot, on every `up`: the deploy checks, then the migrations. Web and the matchmaker start
+  # only once it has succeeded
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["sh", "-c", "python manage.py check --deploy && exec python manage.py migrate --noinput"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    <<: *app
+    networks: [edge, backend]
+    environment:
+      <<: *app-env
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2} # uvicorn's worker processes
+      # Caddy is web's only peer (web's port isn't published, and edge holds only the two of
+      # them), and it replaces any X-Forwarded-For a client sends, so the first entry, which
+      # uvicorn takes when it trusts every peer, is the client. deploy/compose.own-proxy.yaml
+      # narrows this to a subnet: never use "*" behind another proxy
+      FORWARDED_ALLOW_IPS: "*"
+    depends_on:
+      <<: *app-deps
+      migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 15s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      start_interval: 2s
+      retries: 3
+
+  matchmaker:
+    <<: *app
+    # Exactly one: never `--scale matchmaker=N`
+    command: ["python", "manage.py", "run_matchmaker", "--health-file", "/tmp/matchmaker.alive"]
+    depends_on:
+      <<: *app-deps
+      migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 15s
+    # It touches the file after every tick, every 2 seconds, and exits after 30 failed ticks in a
+    # row, so that this restarts it
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, sys, time; sys.exit(time.time() - os.path.getmtime('/tmp/matchmaker.alive') > 30)"]
+      interval: 15s
+      start_period: 20s
+      start_interval: 2s
+
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: openladder
+      POSTGRES_USER: openladder
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql # 18+ keeps the data in a versioned subdirectory
+    networks: [backend]
+    cap_drop: [ALL]
+    # What the entrypoint needs to prepare the data directory and switch to the postgres user
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      # Over TCP: while the entrypoint initialises a new database, its temporary server answers
+      # on the Unix socket only, and the app can't connect yet
+      test: ["CMD", "pg_isready", "--host", "127.0.0.1", "--username", "openladder", "--dbname", "openladder"]
+      interval: 5s
+      retries: 10
+    logging: *logging
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    # Rate-limit counters only: nothing to keep on disk
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    networks: [backend]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETGID, SETUID] # the entrypoint chowns /data and switches to the redis user
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+    logging: *logging
+
+networks:
+  edge:
+    # IPv6 visitors keep their own address: Docker (27 or later) gives the network a private IPv6
+    # subnet and translates to it. On an IPv4-only network its port proxy would hand Caddy every
+    # IPv6 visitor as one address: one rate-limit count for all of them, and useless logs
+    enable_ipv6: true
+  backend:
+    internal: true # no route out, and Caddy isn't on it
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

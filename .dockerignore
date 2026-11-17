@@ -1,0 +1,22 @@
+# The build context must never carry secrets or local state, such as .env, database files and
+# dumps, or notes. So it holds only what the Dockerfile uses, and nothing generated or secret
+# inside that. The last line that matches a path wins.
+*
+!manage.py
+!pyproject.toml
+!uv.lock
+!.python-version
+!openladder
+!matchmaking
+!frontend
+
+# At any depth: the app's build would bake a frontend/.env into the app
+**/.env
+**/.env.*
+**/*.dump
+**/*.sqlite3*
+**/__pycache__
+**/*.py[cod]
+frontend/node_modules
+frontend/build
+frontend/.svelte-kit

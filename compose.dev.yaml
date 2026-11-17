@@ -1,0 +1,31 @@
+# PostgreSQL and Redis for development, on this machine only:
+#
+#   docker compose -f compose.dev.yaml up -d
+#
+# then, in .env:
+#
+#   DATABASE_URL=postgres://openladder:openladder@127.0.0.1:5432/openladder
+#   REDIS_URL=redis://127.0.0.1:6379/0
+#
+# The tests never use this Redis. `docker compose -f compose.dev.yaml down` stops both; add -v to
+# delete the development database.
+name: openladder-dev
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: openladder
+      POSTGRES_USER: openladder
+      POSTGRES_PASSWORD: openladder # development only
+    ports: ["127.0.0.1:5432:5432"]
+    volumes:
+      - dev-postgres:/var/lib/postgresql
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports: ["127.0.0.1:6379:6379"]
+
+volumes:
+  dev-postgres:

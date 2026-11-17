@@ -178,6 +178,14 @@ class ProxyAndKeySettingsTests(SimpleTestCase):
             ["https://ladder.example.com", "https://www.example.com"],
         )
 
+    def test_empty_values(self):
+        # What compose.yaml passes when .env doesn't set them
+        loaded = load_settings(
+            self.NAMES, **PRODUCTION, DJANGO_SECRET_KEY_FALLBACKS="", DJANGO_CSRF_TRUSTED_ORIGINS=""
+        )
+        self.assertEqual(loaded["SECRET_KEY_FALLBACKS"], [])
+        self.assertEqual(loaded["CSRF_TRUSTED_ORIGINS"], [])
+
 
 class ThrottleSettingsTests(SimpleTestCase):
     def test_defaults(self):
