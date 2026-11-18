@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { sourceUrl } from '#lib/shell/source.ts';
+	import SiteFooter from '#lib/shell/SiteFooter.svelte';
 	import Wordmark from '#lib/shell/Wordmark.svelte';
 	import type { LayoutProps } from './$types';
 
@@ -13,11 +13,5 @@
 			{@render children()}
 		</div>
 	</main>
-	<footer class="mt-auto pt-10 text-sm text-ink-muted">
-		<a
-			class="inline-flex min-h-11 items-center underline underline-offset-2"
-			href={sourceUrl()}
-			rel="external">Source code</a
-		>
-	</footer>
+	<SiteFooter class="mt-auto w-full max-w-sm pt-10" />
 </div>

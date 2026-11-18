@@ -10,6 +10,7 @@
 	import { connectShell } from '#lib/shell/connect.ts';
 	import Header from '#lib/shell/Header.svelte';
 	import QueueBar from '#lib/shell/QueueBar.svelte';
+	import SiteFooter from '#lib/shell/SiteFooter.svelte';
 	import SkipLink from '#lib/shell/SkipLink.svelte';
 	import { queue } from '#lib/stores/queue.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
@@ -51,23 +52,26 @@
 
 <SkipLink />
 
-<!-- Phones: the header scrolls away, and the queue bar sits fixed above the tab bar. From md:
+<div class="flex min-h-dvh flex-col">
+	<!-- Phones: the header scrolls away, and the queue bar sits fixed above the tab bar. From md:
 	the header and the queue bar stick to the top together, and the tab bar is gone -->
-<div bind:clientHeight={stickyHeight} class="contents md:sticky md:top-0 md:z-40 md:block">
-	<Header user={data.user} />
-	<div
-		bind:clientHeight={fixedHeight}
-		class="fixed inset-x-0 bottom-0 z-40 shadow-sm md:static md:shadow-none"
-	>
-		<QueueBar />
-		<BottomNav />
+	<div bind:clientHeight={stickyHeight} class="contents md:sticky md:top-0 md:z-40 md:block">
+		<Header user={data.user} />
+		<div
+			bind:clientHeight={fixedHeight}
+			class="fixed inset-x-0 bottom-0 z-40 shadow-sm md:static md:shadow-none"
+		>
+			<QueueBar />
+			<BottomNav />
+		</div>
 	</div>
-</div>
 
-<main
-	id="content"
-	tabindex="-1"
-	class="px-4 pt-6 pb-[calc(var(--ol-fixed-bottom,0px)+2rem)] outline-none md:px-6 md:pb-10"
->
-	{@render children()}
-</main>
+	<main id="content" tabindex="-1" class="flex-1 px-4 pt-6 pb-8 outline-none md:px-6 md:pb-10">
+		{@render children()}
+	</main>
+
+	<!-- As wide as the header's content; on phones its padding keeps it clear of the fixed bars -->
+	<SiteFooter
+		class="mx-auto w-full max-w-5xl px-4 pb-[calc(var(--ol-fixed-bottom,0px)+0.5rem)] md:px-6 md:pb-4"
+	/>
+</div>

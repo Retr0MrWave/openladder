@@ -68,7 +68,7 @@ describe('the sign-in pages', () => {
 
 		await expect.element(page.getByRole('main')).toHaveTextContent(/OpenLadder\s*Sign in/);
 		await expect
-			.element(page.getByRole('link', { name: 'Source code' }))
+			.element(page.getByRole('link', { name: 'Source code on GitHub' }))
 			.toHaveAttribute('href', 'https://github.com/Retr0MrWave/openladder');
 	});
 });

@@ -250,9 +250,9 @@ describe('the shell', () => {
 			.toBeGreaterThan(56);
 		expect(document.documentElement.style.getPropertyValue('--ol-sticky-top')).toBe('0px');
 
-		// The last thing on the page scrolls clear of the bars
-		const main = page.getByRole('main').element();
-		expect(parseFloat(getComputedStyle(main).paddingBottom)).toBeGreaterThan(56);
+		// The last thing on the page, the footer, scrolls clear of the bars
+		const footer = page.getByRole('contentinfo').element();
+		expect(parseFloat(getComputedStyle(footer).paddingBottom)).toBeGreaterThan(56);
 	});
 
 	it('tells the page how tall the sticky bars are on a desktop', async () => {
@@ -292,13 +292,23 @@ describe('the shell', () => {
 		expect(search.getBoundingClientRect().width).toBeGreaterThan(200);
 	});
 
-	it('shows the user in the account menu, with a link to the source code', async () => {
+	it('shows the user in the account menu', async () => {
 		server();
 		await mount();
 		await page.getByRole('button', { name: 'alice, account menu' }).click();
 		await expect.element(page.getByText('Signed in as alice')).toBeVisible();
+	});
+
+	it('links to the source code from the footer, not the account menu', async () => {
+		server();
+		await mount();
+		await page.getByRole('button', { name: 'alice, account menu' }).click();
+		const links = page.getByRole('link', { name: /source code/i });
+		expect(links.elements()).toHaveLength(1);
 		await expect
-			.element(page.getByRole('link', { name: 'Source code' }))
+			.element(
+				page.getByRole('contentinfo').getByRole('link', { name: 'Source code on GitHub' })
+			)
 			.toHaveAttribute('href', 'https://github.com/Retr0MrWave/openladder');
 	});
 });

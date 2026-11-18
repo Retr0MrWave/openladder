@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SOURCE_URL, sourceUrl } from './source';
+import { DEFAULT_SOURCE_URL, isGitHub, sourceUrl } from './source';
 
 describe('sourceUrl', () => {
 	afterEach(() => void vi.unstubAllEnvs());
@@ -17,5 +17,17 @@ describe('sourceUrl', () => {
 	it('ignores an empty VITE_SOURCE_URL', () => {
 		vi.stubEnv('VITE_SOURCE_URL', '');
 		expect(sourceUrl()).toBe(DEFAULT_SOURCE_URL);
+	});
+});
+
+describe('isGitHub', () => {
+	it('is true for github.com', () => {
+		expect(isGitHub('https://github.com/Retr0MrWave/openladder')).toBe(true);
+	});
+
+	it('is false for other hosts, look-alikes and invalid URLs', () => {
+		expect(isGitHub('https://gitlab.com/someone/openladder')).toBe(false);
+		expect(isGitHub('https://github.com.example.org/openladder')).toBe(false);
+		expect(isGitHub('not a url')).toBe(false);
 	});
 });
