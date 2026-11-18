@@ -10,3 +10,12 @@ export function sourceUrl(): string {
 	const configured: unknown = import.meta.env.VITE_SOURCE_URL;
 	return typeof configured === 'string' && configured !== '' ? configured : DEFAULT_SOURCE_URL;
 }
+
+/** Whether `url` is on GitHub, so the link can show GitHub's mark. */
+export function isGitHub(url: string): boolean {
+	try {
+		return new URL(url).hostname === 'github.com';
+	} catch {
+		return false;
+	}
+}
