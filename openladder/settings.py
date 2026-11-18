@@ -215,7 +215,7 @@ NINJA_NUM_PROXIES = 0
 
 # Per client address, for POST /api/v1/auth/login (and the admin's login form)
 # and POST /api/v1/auth/register (matchmaking/api/throttling.py). Generous,
-# because a venue's players often share one address.
+# because players on one network (a LAN event, say) share one address.
 THROTTLE_RATES = {
     "login": env("OPENLADDER_THROTTLE_LOGIN", default="30/minute"),
     "register": env("OPENLADDER_THROTTLE_REGISTER", default="60/hour"),

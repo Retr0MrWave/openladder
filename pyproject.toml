@@ -1,7 +1,7 @@
 [project]
 name = "openladder"
 version = "0.1.0"
-description = "Open-source matchmaking and skill ratings for real-world games and sports"
+description = "Open-source matchmaking and skill ratings for multiplayer games that don't have their own"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
 authors = [
