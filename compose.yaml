@@ -1,10 +1,10 @@
 # OpenLadder in production: docs/deployment.md explains the setup. Copy deploy/env.example to
 # .env next to this file and fill it in, then run `docker compose up -d --build`.
 #
-#   Internet ──80/443──► caddy (TLS) ──► web (uvicorn: the app, the API, the admin)
+#   Internet ──80/443──► caddy (TLS) ──► web (uvicorn: the app, the API, the admin, live updates)
 #                                         │
 #                        matchmaker ──────┼──► db (PostgreSQL)
-#                        migrate ─────────┴──► redis (rate-limit counters)
+#                        migrate ─────────┴──► redis (live updates, rate-limit counters)
 #
 # No top-level `name:`: the project is named by COMPOSE_PROJECT_NAME in .env, else by this
 # directory, so another checkout on the same host (staging, a worktree) never shares this one's
@@ -42,8 +42,8 @@ x-app: &app
   depends_on: &app-deps
     db:
       condition: service_healthy
-    # Started, not healthy: Redis only speeds things up and shares the rate-limit counters. The
-    # app works without it, so a sick Redis must not keep web or the matchmaker from starting
+    # Started, not healthy: Redis only carries live updates and shares the rate-limit counters.
+    # The app works without it, so a sick Redis must not keep web or the matchmaker from starting
     redis:
       condition: service_started
 
@@ -143,7 +143,7 @@ services:
   redis:
     image: redis:8-alpine
     restart: unless-stopped
-    # Rate-limit counters only: nothing to keep on disk
+    # Live updates and rate-limit counters only: nothing to keep on disk
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     networks: [backend]
     cap_drop: [ALL]

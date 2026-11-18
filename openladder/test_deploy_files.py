@@ -191,8 +191,32 @@ def client_seen_by_the_app(trusted: str, peer: str, forwarded_for: str) -> tuple
     return seen["client"][0]
 
 
+def scheme_seen_by_the_app(trusted: str, scope_type: str, forwarded_proto: str) -> str:
+    """The scheme that uvicorn hands the app for a request from Caddy, trusting `trusted`."""
+    seen = {}
+
+    async def app(scope, receive, send):
+        seen["scheme"] = scope["scheme"]
+
+    scope = {
+        "type": scope_type,
+        "scheme": "ws" if scope_type == "websocket" else "http",
+        "client": ("172.18.0.5", 40000),
+        "headers": [(b"x-forwarded-proto", forwarded_proto.encode())],
+    }
+    asyncio.run(ProxyHeadersMiddleware(app, trusted_hosts=trusted)(scope, None, None))
+    return seen["scheme"]
+
+
 class ProxyHeadersTests(SimpleTestCase):
     """What uvicorn does with each FORWARDED_ALLOW_IPS value."""
+
+    def test_https_behind_caddy(self):
+        # Django sees HTTPS, and the live-updates socket's origin check expects
+        # an https:// page for a wss:// socket
+        trusted = SERVICES["web"]["environment"]["FORWARDED_ALLOW_IPS"]
+        self.assertEqual(scheme_seen_by_the_app(trusted, "http", "https"), "https")
+        self.assertEqual(scheme_seen_by_the_app(trusted, "websocket", "https"), "wss")
 
     def test_behind_caddy(self):
         # Caddy sends the client's address alone, and is web's only peer

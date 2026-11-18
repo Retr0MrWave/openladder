@@ -1,2 +1,2 @@
-web: uv run manage.py runserver
+web: uv run manage.py check && uv run uvicorn openladder.asgi:application --reload --reload-dir matchmaking --reload-dir openladder --host 127.0.0.1 --port 8000 --lifespan off
 matchmaker: uv run manage.py run_matchmaker
