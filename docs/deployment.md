@@ -138,7 +138,10 @@ The settings come from `.env`, next to `compose.yaml`. After changing one,
 
 The rate limits are generous because a venue's players often share one
 address: forty people signing in at the start of a session must not lock each
-other out.
+other out. Write a limit as `N/second`, `N/minute`, `N/hour` or `N/day`.
+Short units such as `30/min` or `30/m` work too, and `5/10minutes` means 5
+every 10 minutes. migrate checks the limits on every `up`: if one isn't valid
+(`openladder.E003`), it fails, and web and the matchmaker don't start.
 
 `compose.yaml` sets these itself; don't set them in `.env`: `DJANGO_DEBUG`
 (always `false`), `DJANGO_ALLOWED_HOSTS` (from `OPENLADDER_DOMAIN`),
@@ -287,10 +290,17 @@ limits.
 
 A staging site next to production, for example: use a separate checkout, with
 its own `.env`, its own `COMPOSE_PROJECT_NAME` and its own
-`OPENLADDER_DOMAIN`. Its containers, volumes and image are then its own. Only
-one of them can publish ports 80 and 443: run the other with the
-[own-proxy override](#your-own-reverse-proxy), on another port and subnet,
-behind the first one's Caddy or another proxy.
+`OPENLADDER_DOMAIN`. Its containers, volumes and image are then its own.
+
+Only one program can listen on ports 80 and 443, and each stack's Caddy
+serves only its own site. So run both stacks with the
+[own-proxy override](#your-own-reverse-proxy), behind one proxy installed on
+the server itself, such as nginx or Caddy, that sends each domain to its
+stack's port. In the second checkout's `compose.override.yaml`, publish web on
+another port (`127.0.0.1:8001:8000`) and give the edge network another subnet
+(`172.31.251.0/24`, in both places). Don't point one stack's Caddy at the
+other's port instead: inside the Caddy container, `127.0.0.1` is the container
+itself, not the server.
 
 ### Trying the stack on your own machine
 
@@ -326,8 +336,10 @@ and their match in the database, so never run it against a production site.
 - **web isn't healthy, or migrate exited with an error.** `docker compose ps
   --all` shows which service, and `docker compose logs migrate web` why.
   migrate runs `check --deploy` first: fix what it reports.
-- **"Rate limits are off" in the logs.** Redis is down. The site keeps working,
-  without rate limits on logging in and registering, until it is back.
+- **"Rate limits are off" in the logs.** Redis is down, or, if the message
+  names `THROTTLE_RATES`, a rate limit setting isn't valid (`manage.py check`
+  says which). The site keeps working, without rate limits on logging in and
+  registering, until it is fixed.
 - **Every visitor logs in from the same `172.…` or `fd…` address, and one
   person's failed logins lock everyone else out.** Something between the
   visitors and Caddy hides their addresses: IPv6 visitors on an older Docker
@@ -447,9 +459,12 @@ uv run --no-dev manage.py run_matchmaker                    # a second process; 
 ```
 
 `check --deploy` reports a missing app build (`openladder.E001`), an empty
-`static/` directory (`openladder.E002`) or a missing `REDIS_URL`
-(`openladder.W010`, a warning), as well as Django's own security warnings.
-Fix what it reports before you go on.
+`static/` directory (`openladder.E002`), a rate limit setting that isn't valid
+(`openladder.E003`, which `migrate` and `run_matchmaker` check too) or a
+missing `REDIS_URL` (`openladder.W010`, a warning), as well as Django's own
+security warnings. Fix what it reports before you go on. The app server
+doesn't run these checks, so run `check --deploy` again after you change a
+setting.
 
 uvicorn's `--workers` sets how many processes answer requests; two suit a
 small server. `--lifespan off` skips a startup step that Django doesn't use.

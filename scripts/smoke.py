@@ -463,8 +463,7 @@ class Smoke:
             )
         self.check_throttled(throttled)
 
-        # A whole window: exactly `limit` logins, then 429. Also checks that
-        # every app server process shares the count (Redis)
+        # A whole window: exactly `limit` logins, then 429
         wait = int(throttled.header("Retry-After"))
         check(wait <= 60, f"Expected a per-minute limit, got Retry-After: {wait}", throttled)
         time.sleep(wait + 0.5)

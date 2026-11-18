@@ -120,6 +120,8 @@ class DatabaseSettingsTests(SimpleTestCase):
         database = loaded["DATABASES"]["default"]
         self.assertEqual(database["ENGINE"], "django.db.backends.postgresql")
         self.assertEqual(database["CONN_MAX_AGE"], 0)  # the pool requires it
+        # After PostgreSQL restarts, the pool replaces its dead connections
+        self.assertIs(database["CONN_HEALTH_CHECKS"], True)
         self.assertEqual(
             database["OPTIONS"]["pool"], {"min_size": 1, "max_size": 10, "timeout": 10}
         )
@@ -203,6 +205,21 @@ class ThrottleSettingsTests(SimpleTestCase):
         )
         self.assertEqual(loaded["THROTTLE_RATES"], {"login": "5/minute", "register": "10/day"})
 
+    def test_invalid_values_fail_the_checks(self):
+        # Every command that runs checks, not only `check --deploy`: migrate and
+        # run_matchmaker then stop instead of the app letting every login through
+        env = PRODUCTION | {"OPENLADDER_THROTTLE_LOGIN": "30/minnute"}
+        self.assertEqual(check_ids(["security"], False, env), ["openladder.E003"])
+        env["OPENLADDER_THROTTLE_REGISTER"] = "60 per hour"
+        self.assertEqual(check_ids(["security"], False, env), ["openladder.E003"] * 2)
+
+    def test_valid_values_pass_the_checks(self):
+        env = PRODUCTION | {
+            "OPENLADDER_THROTTLE_LOGIN": "30/min",
+            "OPENLADDER_THROTTLE_REGISTER": "5/10m",
+        }
+        self.assertEqual(check_ids(["security"], False, env), [])
+
 
 class LoggingSettingsTests(SimpleTestCase):
     def loggers(self, **env: str) -> dict:
@@ -219,16 +236,21 @@ class LoggingSettingsTests(SimpleTestCase):
         self.assertEqual(loggers["openladder"]["level"], "DEBUG")
 
 
-def deploy_check_ids(tags: list[str], **env: str) -> list[str]:
-    """The ids of the deploy checks with these tags that fail in a process with this environment."""
+def check_ids(tags: list[str], deploy: bool, env: dict[str, str]) -> list[str]:
+    """The ids of the checks with these tags that fail in a process with this environment."""
     code = f"""
         import django
         from django.core.checks import run_checks
         django.setup()
-        messages = run_checks(tags={tags!r}, include_deployment_checks=True)
+        messages = run_checks(tags={tags!r}, include_deployment_checks={deploy!r})
         print(" ".join(message.id for message in messages))
     """
     return run_python(code, env | {"DJANGO_SETTINGS_MODULE": "openladder.settings"}).split()
+
+
+def deploy_check_ids(tags: list[str], **env: str) -> list[str]:
+    """The ids of the deploy checks with these tags that fail in a process with this environment."""
+    return check_ids(tags, True, env)
 
 
 class RedisDeployCheckTests(SimpleTestCase):

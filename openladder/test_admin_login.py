@@ -1,10 +1,12 @@
 from http import HTTPStatus
+from unittest import mock
 
 import time_machine
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, override_settings
 
+from matchmaking.api import throttling
 from matchmaking.api.testing import csrf_client, make_user
 from matchmaking.models import Game, Match, Queue
 from openladder.admin import OpenLadderAdminSite
@@ -92,6 +94,16 @@ class AdminLoginThrottleTests(TestCase):
             response = self.client.post(ADMIN_LOGIN_URL, {"username": "admin", "password": "x"})
             self.assertEqual(response.status_code, HTTPStatus.FORBIDDEN)
         response = self.admin_log_in()
+        self.assertRedirects(response, "/admin/", fetch_redirect_response=False)
+
+    def test_an_invalid_rate_lets_logins_through(self):
+        # `manage.py check` reports it (openladder.E003); staff can still sign in
+        self.enterContext(mock.patch.object(throttling, "_last_warning", float("-inf")))
+        rates = {"login": "30/minnute", "register": "2/hour"}
+        with self.settings(THROTTLE_RATES=rates), self.assertLogs(throttling.logger, "WARNING"):
+            for _ in range(4):
+                self.assertEqual(self.admin_log_in("wrong").status_code, HTTPStatus.OK)
+            response = self.admin_log_in()
         self.assertRedirects(response, "/admin/", fetch_redirect_response=False)
 
 

@@ -163,8 +163,15 @@ jobs:
       - run: docker compose exec -T web python manage.py check --deploy --fail-level WARNING
       - run: docker compose exec -T web python manage.py seed_demo
       # --check-throttle: logins that claim other addresses in X-Forwarded-For still reach the
-      # limit through Caddy, and the app server's processes share the count in Redis
+      # limit through Caddy
       - run: uv run scripts/smoke.py https://localhost --insecure --check-throttle 5
+      # Those logins most likely all reached one app server process, over a connection Caddy kept
+      # open, so they can't show that the processes share the count. Its key in Redis does
+      - name: Check that the login count is kept in Redis
+        run: |
+          keys=$(docker compose exec -T redis redis-cli --scan --pattern 'openladder:1:throttle:login:*')
+          echo "$keys"
+          test -n "$keys"
       - name: Start again on the same volumes
         run: |
           docker compose down

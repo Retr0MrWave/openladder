@@ -24,8 +24,15 @@ from ninja.throttling import BaseThrottle
 
 logger = logging.getLogger(__name__)
 
-RATE = re.compile(r"(?P<limit>\d+)/(?P<period>second|minute|hour|day)")
-PERIODS = {"second": 1, "minute": 60, "hour": 60 * 60, "day": 24 * 60 * 60}
+# N/unit, where the unit may have a number in front: 5/10minutes is 5 per 10
+# minutes. Ninja's and DRF's short units work too, so 30/min and 30/m mean 30/minute
+RATE = re.compile(r"(?P<limit>\d+)/(?P<count>[1-9]\d*)?(?P<unit>[a-z]+)")
+UNITS = {
+    **dict.fromkeys(["s", "sec", "second", "seconds"], 1),
+    **dict.fromkeys(["m", "min", "minute", "minutes"], 60),
+    **dict.fromkeys(["h", "hour", "hours"], 60 * 60),
+    **dict.fromkeys(["d", "day", "days"], 24 * 60 * 60),
+}
 
 # How many addresses one IPv6 client counts as: a /64 is the smallest network
 # that providers hand out, so a client can change addresses within it at will
@@ -34,10 +41,10 @@ IPV6_PREFIX = 64
 
 def parse_rate(rate: str) -> tuple[int, int]:
     """`"30/minute"` as (30, 60): the requests allowed per window, and the window's seconds."""
-    match = RATE.fullmatch(rate.strip())
-    if match is None:
+    match = RATE.fullmatch(rate.strip().lower())
+    if match is None or match["unit"] not in UNITS:
         raise ValueError(f"{rate!r} isn't a rate such as 30/minute")
-    return int(match["limit"]), PERIODS[match["period"]]
+    return int(match["limit"]), int(match["count"] or 1) * UNITS[match["unit"]]
 
 
 def client_ip(request: HttpRequest) -> str:
@@ -85,7 +92,8 @@ class FixedWindowThrottle(BaseThrottle):
     serve concurrent requests.
 
     If the cache fails (Redis is down), requests are let through: an outage of
-    Redis must not stop people signing in.
+    Redis must not stop people signing in. So are they if the rate is invalid,
+    which `manage.py check` reports (openladder.E003) before the app starts.
     """
 
     def __init__(self, scope: str):
@@ -96,7 +104,15 @@ class FixedWindowThrottle(BaseThrottle):
         return parse_rate(settings.THROTTLE_RATES[self.scope])
 
     def allow_request(self, request: HttpRequest) -> bool:
-        limit, window = self.rate()
+        try:
+            limit, window = self.rate()
+        except ValueError:
+            warn_once_a_minute(
+                f"Rate limits are off: THROTTLE_RATES[{self.scope!r}] is invalid "
+                "(manage.py check).",
+                exc_info=True,
+            )
+            return True
         key = f"throttle:{self.scope}:{int(time.time()) // window}:{client_ip(request)}"
         try:
             # The key lives a little longer than its window, which its name ends

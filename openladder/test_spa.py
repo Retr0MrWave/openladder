@@ -322,3 +322,18 @@ class DeployCheckTests(SimpleTestCase):
         (self.static_root / "admin").mkdir()
         (self.static_root / "admin" / "base.css").write_text("")
         self.assertEqual(checks.check_static_root(None), [])
+
+
+class ThrottleRateCheckTests(SimpleTestCase):
+    def test_registered_for_every_check(self):
+        self.assertIn(checks.check_throttle_rates, registry.get_checks())
+
+    def test_rates(self):
+        with self.settings(THROTTLE_RATES={"login": "30/min", "register": "60/hour"}):
+            self.assertEqual(checks.check_throttle_rates(None), [])
+        with self.settings(THROTTLE_RATES={"login": "30/minute", "register": "60/hr"}):
+            [error] = checks.check_throttle_rates(None)
+        self.assertIsInstance(error, Error)
+        self.assertEqual(error.id, "openladder.E003")
+        self.assertIn("'60/hr'", error.msg)
+        self.assertIn("OPENLADDER_THROTTLE_REGISTER", error.hint)

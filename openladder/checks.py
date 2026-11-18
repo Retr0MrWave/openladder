@@ -1,7 +1,8 @@
 """
 Deploy checks (`manage.py check --deploy`) for the files a production server
 serves and the services it uses. Only with --deploy: tests and `migrate` run
-without them.
+without them. The rate limits' check runs with every command that runs
+checks, `migrate` and `run_matchmaker` among them.
 
 matchmaking's AppConfig.ready() imports this module, which registers the checks.
 """
@@ -54,3 +55,25 @@ def check_redis(app_configs, **kwargs) -> list[Warning]:
             id="openladder.W010",
         )
     ]
+
+
+@register(Tags.security)
+def check_throttle_rates(app_configs, **kwargs) -> list[Error]:
+    # Not only with --deploy, so that a typo stops migrate and the matchmaker.
+    # The app server doesn't run checks: it would let every login through.
+    from matchmaking.api.throttling import parse_rate
+
+    errors = []
+    for scope, rate in settings.THROTTLE_RATES.items():
+        try:
+            parse_rate(rate)
+        except ValueError:
+            errors.append(
+                Error(
+                    f"The {scope} rate limit, {rate!r}, isn't a rate such as 30/minute.",
+                    hint=f"Set OPENLADDER_THROTTLE_{scope.upper()} to N/second, N/minute, "
+                    "N/hour or N/day (docs/deployment.md).",
+                    id="openladder.E003",
+                )
+            )
+    return errors

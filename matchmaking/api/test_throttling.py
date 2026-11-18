@@ -30,8 +30,36 @@ class ParseRateTests(SimpleTestCase):
         self.assertEqual(parse_rate("5/second"), (5, 1))
         self.assertEqual(parse_rate(" 1000/day "), (1000, 86400))
 
+    def test_other_forms(self):
+        # Ninja's and DRF's units, plurals, and a number of units as in Ninja
+        for rate, parsed in [
+            ("30/min", (30, 60)),
+            ("30/m", (30, 60)),
+            ("30/minutes", (30, 60)),
+            ("30/Minute", (30, 60)),
+            ("5/s", (5, 1)),
+            ("5/sec", (5, 1)),
+            ("60/h", (60, 3600)),
+            ("10/days", (10, 86400)),
+            ("5/10m", (5, 600)),
+            ("5/10minutes", (5, 600)),
+        ]:
+            with self.subTest(rate=rate):
+                self.assertEqual(parse_rate(rate), parsed)
+
     def test_invalid_rates(self):
-        for rate in ["", "30", "30/minutes", "thirty/minute", "-1/minute", "30/m"]:
+        for rate in [
+            "",
+            "30",
+            "30/",
+            "30/10",
+            "30/minnute",
+            "30/0m",
+            "30/ minute",
+            "thirty/minute",
+            "-1/minute",
+            "30/-1m",
+        ]:
             with self.subTest(rate=rate), self.assertRaises(ValueError):
                 parse_rate(rate)
 
@@ -270,3 +298,44 @@ class FailOpenTests(TestCase):
             with mock.patch.object(time, "monotonic", return_value=1060.0):
                 throttle.allow_request(request)
         self.assertEqual(len(logs.records), 2)
+
+
+@override_settings(THROTTLE_RATES={"login": "30/minnute", "register": "60/hour"})
+class InvalidRateTests(TestCase):
+    """
+    A typo in a rate, which `manage.py check` reports (openladder.E003): logins
+    go through, without a limit, rather than fail.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.alice = make_user("alice", PASSWORD)
+
+    def setUp(self):
+        self.enterContext(mock.patch.object(throttling, "_last_warning", float("-inf")))
+
+    def test_logins_go_through(self):
+        client = csrf_client()
+        with self.assertLogs(throttling.logger, "WARNING") as logs:
+            for password, status in [("wrong", HTTPStatus.BAD_REQUEST), (PASSWORD, HTTPStatus.OK)]:
+                for _ in range(2):
+                    response = client.post(
+                        LOGIN_URL, {"username": "alice", "password": password}, "application/json"
+                    )
+                    self.assertEqual(response.status_code, status)
+        [record] = logs.records
+        self.assertIn(
+            "Rate limits are off: THROTTLE_RATES['login'] is invalid", record.getMessage()
+        )
+
+    def test_other_scopes_are_still_limited(self):
+        client = csrf_client()
+        with override_settings(THROTTLE_RATES={"login": "30/minnute", "register": "1/hour"}):
+            response = client.post(
+                REGISTER_URL, {"username": "carol", "password": PASSWORD}, "application/json"
+            )
+            self.assertEqual(response.status_code, HTTPStatus.CREATED)
+            response = client.post(
+                REGISTER_URL, {"username": "dave", "password": PASSWORD}, "application/json"
+            )
+            self.assertEqual(response.status_code, HTTPStatus.TOO_MANY_REQUESTS)

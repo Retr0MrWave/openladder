@@ -116,6 +116,9 @@ if DATABASES["default"]["ENGINE"] == "django.db.backends.postgresql":
     # Under ASGI every request runs in a thread with its own connection: pool
     # them (Django's pool, with psycopg_pool), at most 10 per process
     DATABASES["default"]["CONN_MAX_AGE"] = 0
+    # The pool checks each connection before handing it out, so that the
+    # connections PostgreSQL closed when it restarted don't fail requests
+    DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
     DATABASES["default"].setdefault("OPTIONS", {})["pool"] = {
         "min_size": 1,
         "max_size": 10,
