@@ -132,8 +132,11 @@ at <http://127.0.0.1:8000/api/v1/docs>.
 
 ### Deploying
 
-[docs/deployment.md](docs/deployment.md) explains how to run OpenLadder in
-production.
+The supported production setup is Docker Compose on one Linux server: Caddy
+for TLS, the app server, the matchmaker, PostgreSQL and Redis, started with
+`docker compose up -d --build`. [docs/deployment.md](docs/deployment.md)
+explains how to install, configure, update and back it up, and how to run
+OpenLadder without Docker.
 
 ## Development
 
@@ -159,7 +162,10 @@ After changing anything in `matchmaking/api/`, run
 `pnpm --dir frontend api:gen` and commit `frontend/src/lib/api/generated/`.
 
 Configuration is read from environment variables or a `.env` file; see
-[`.env.example`](.env.example) for the options.
+[`.env.example`](.env.example) for the options. The database is a SQLite file
+unless `DATABASE_URL` says otherwise. To develop against PostgreSQL and Redis,
+as production runs, `docker compose -f compose.dev.yaml up -d` starts both on
+this machine, at the addresses `.env.example` gives.
 
 Work is tracked on the project's GitHub Project board. See
 [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. It includes

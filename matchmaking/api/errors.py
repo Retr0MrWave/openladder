@@ -19,7 +19,8 @@ Codes are `ErrorCode` members. Raise `ApiError` from an endpoint to return an
 error with its own code, and `ninja.errors.ValidationError` with a list of
 `field_error()`s for errors in fields that the schema can't check. Other
 exceptions are mapped to their HTTP status, with the snake_cased status phrase
-as the code: `bad_request`, `unauthorized`, `forbidden` or `not_found`. Use
+as the code: `bad_request`, `unauthorized`, `forbidden`, `not_found` or
+`too_many_requests` (Ninja's throttles; `throttling.py`). Use
 `ApiError` for any other status. A status whose phrase isn't an `ErrorCode`
 member, e.g. a plain `HttpError(409)`, is a server error (500), so the API
 never sends a code that its schema doesn't list.
@@ -40,8 +41,7 @@ from ninja.errors import HttpError, ValidationError
 
 
 # Every code the API sends. Clients get them as a closed union, so add a member
-# before sending a new code, e.g. `too_many_requests` before using Ninja's
-# throttling, which returns 429. (Not a docstring: it would go into the schema.)
+# before sending a new code. (Not a docstring: it would go into the schema.)
 class ErrorCode(StrEnum):
     bad_request = "bad_request"  # 400: the body isn't valid JSON
     invalid_credentials = "invalid_credentials"  # 400
@@ -55,6 +55,7 @@ class ErrorCode(StrEnum):
     scores_not_reported = "scores_not_reported"  # 409
     scores_changed = "scores_changed"  # 409
     validation_error = "validation_error"  # 422
+    too_many_requests = "too_many_requests"  # 429: wait for Retry-After seconds
 
 
 class FieldErrorOut(Schema):

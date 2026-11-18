@@ -8,6 +8,7 @@ through /api/v1, against the real web server and the matchmaker process.
 
     uv run scripts/smoke.py http://127.0.0.1:8000
     uv run scripts/smoke.py http://127.0.0.1:8000 --forwarded-proto https
+    uv run scripts/smoke.py https://localhost --insecure --check-throttle 5
 
 The server needs the app's build (`pnpm --dir frontend build`), a queue whose
 format is 1v1 (`manage.py seed_demo` makes one), and `manage.py
@@ -22,12 +23,22 @@ treats the requests as HTTPS (no redirect to https://, `Secure` cookies).
 `--insecure` accepts a certificate the system doesn't trust, such as a local
 proxy's.
 
+`--check-throttle N` adds a last step for a server whose login limit is N per
+minute (`OPENLADDER_THROTTLE_LOGIN=N/minute`): failed logins, each claiming
+another address in `X-Forwarded-For`, must still get 429 after N, because only
+the proxy in front decides the client's address. Run it through that proxy,
+such as the Docker Compose setup's Caddy: without one, uvicorn trusts the
+header from 127.0.0.1 and the script picks its own address. The step waits for
+the next minute once, to count a whole window, and leaves this address unable
+to log in until the minute after.
+
 Each step prints a line. A failed step prints the request and the response
 instead, and the script exits with status 1.
 """
 
 import argparse
 import contextlib
+import itertools
 import json
 import re
 import secrets
@@ -209,7 +220,7 @@ class Smoke:
         return Client(self.base, self.args.forwarded_proto, self.args.insecure)
 
     def steps(self):
-        return [
+        steps = [
             ("the app's page", self.app_page),
             ("the app's scripts, compressed", self.app_files),
             ("other files, missing paths, old URLs", self.other_paths),
@@ -223,6 +234,10 @@ class Smoke:
             ("the admin", self.admin),
             ("log out", self.log_out),
         ]
+        if self.args.check_throttle:
+            # Last: it leaves this address unable to log in for a minute
+            steps.append(("the login limit, whatever X-Forwarded-For says", self.login_limit))
+        return steps
 
     def run(self) -> int:
         started = time.monotonic()
@@ -415,6 +430,58 @@ class Smoke:
         expect(self.a.client.post("/api/v1/auth/logout"), 204)
         expect(self.a.client.get("/api/v1/me"), 401)
 
+    # 13, with --check-throttle
+    def login_limit(self) -> str:
+        limit = self.args.check_throttle
+        client = self.client()
+        api_json(client.get("/api/v1/auth/csrf"))
+        attempts = itertools.count(1)
+
+        def failed_login() -> Response:
+            # A different made-up address each time: a client choosing its own
+            # address must not get round the limit
+            attempt = next(attempts)
+            body = {"username": self.a.name, "password": f"wrong-{self.password}"}
+            forged = f"198.51.100.{attempt % 256}"
+            response = client.post("/api/v1/auth/login", body, headers={"X-Forwarded-For": forged})
+            if response.status != 429:
+                error = api_json(response, 400)
+                check(
+                    error["code"] == "invalid_credentials", "Expected invalid_credentials", response
+                )
+            return response
+
+        # Use up the current window. Windows are fixed, so it may already be
+        # partly used, or turn during these requests: then up to twice the limit pass
+        for _ in range(2 * limit + 1):
+            if (throttled := failed_login()).status == 429:
+                break
+        else:
+            raise StepFailed(
+                f"No 429 after {2 * limit + 1} failed logins. Is the login limit {limit}/minute "
+                "(OPENLADDER_THROTTLE_LOGIN), and is a proxy in front of the app server?"
+            )
+        self.check_throttled(throttled)
+
+        # A whole window: exactly `limit` logins, then 429
+        wait = int(throttled.header("Retry-After"))
+        check(wait <= 60, f"Expected a per-minute limit, got Retry-After: {wait}", throttled)
+        time.sleep(wait + 0.5)
+        for number in range(1, limit + 1):
+            response = failed_login()
+            check(
+                response.status != 429,
+                f"429 after {number - 1} logins in a new window, expected {limit}",
+                response,
+            )
+        self.check_throttled(failed_login())
+        return f"{limit} failed logins a minute, then 429"
+
+    def check_throttled(self, response: Response) -> None:
+        error = api_json(response, 429)
+        check(error["code"] == "too_many_requests", "Expected too_many_requests", response)
+        check(response.header("Retry-After").isdigit(), "Expected Retry-After seconds", response)
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0].strip())
@@ -433,7 +500,16 @@ def main() -> int:
         default=60,
         help="seconds to wait for the matchmaker to match the players (default: 60)",
     )
-    return Smoke(parser.parse_args()).run()
+    parser.add_argument(
+        "--check-throttle",
+        type=int,
+        metavar="N",
+        help="check that the login limit, N a minute per address, ignores X-Forwarded-For",
+    )
+    args = parser.parse_args()
+    if args.check_throttle is not None and args.check_throttle < 1:
+        parser.error("--check-throttle needs a limit of at least 1")
+    return Smoke(args).run()
 
 
 if __name__ == "__main__":

@@ -1,0 +1,10 @@
+# OpenLadder behind Caddy, which gets and renews the certificate for OPENLADDER_DOMAIN, redirects
+# HTTP to HTTPS and passes WebSockets on. compose.yaml mounts this file.
+#
+# Don't add trusted_proxies here without reading docs/deployment.md, "A CDN in front of Caddy":
+# without it, Caddy replaces any X-Forwarded-For a client sends with the client's address, and web
+# trusts the first entry of the header Caddy sends (compose.yaml, FORWARDED_ALLOW_IPS).
+{$OPENLADDER_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy web:8000
+}

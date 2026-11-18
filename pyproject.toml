@@ -14,6 +14,8 @@ dependencies = [
     "django-environ>=0.14.0",
     "django-ninja>=1.7.1",
     "openskill==6.2.0",
+    "psycopg[binary,pool]>=3.3.9",
+    "redis>=8.1.0",
     "uvicorn[standard]>=0.54.0",
     "whitenoise[brotli]>=6.12.0",
 ]
@@ -29,6 +31,7 @@ dev = [
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
     "pytest-django>=4.14.0",
+    "pyyaml>=6.0.3",
     "ruff>=0.17.2",
     "time-machine>=3.6.0",
 ]

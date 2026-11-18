@@ -14,6 +14,10 @@ indent_size = 2
 [*.md]
 trim_trailing_whitespace = false
 
+# Caddy's own format (`caddy fmt`), or Caddy warns about it at every start
+[Caddyfile]
+indent_style = tab
+
 # The frontend is formatted by Prettier (frontend/prettier.config.js), which indents with tabs
 [frontend/**.{js,ts,svelte,css,html,json}]
 indent_style = tab

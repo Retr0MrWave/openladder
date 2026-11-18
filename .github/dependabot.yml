@@ -17,6 +17,30 @@ updates:
       python-dependencies:
         patterns: ["*"]
 
+  # The Dockerfile's base images. Its uv image goes with uv-pre-commit's version in
+  # .pre-commit-config.yaml: bump the two together
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      docker-images:
+        patterns: ["*"]
+
+  # The images compose.yaml runs
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: monthly
+    ignore:
+      # A new major version of PostgreSQL needs a dump and a restore (docs/deployment.md), never
+      # just a new tag
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+    groups:
+      compose-images:
+        patterns: ["*"]
+
   - package-ecosystem: npm
     directory: /frontend
     schedule:

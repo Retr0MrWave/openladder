@@ -248,12 +248,16 @@ def conclude_if_confirmed(match: Match, scores: Sequence[Score]) -> None:
     ):
         return
     game = match.queue.game
-    for score in scores:
+    # A player can be in two unconcluded matches of the same game, which may
+    # conclude at the same time. A new rating's row stays locked until the
+    # transaction ends (PostgreSQL makes a second insert of it wait), so create
+    # them in one order everywhere too, or two conclusions could each wait for
+    # a rating the other has created
+    for user_id in sorted({score.user_id for score in scores}):
         Rating.objects.get_or_create(
-            user=score.user, game=game, defaults={"mu": DEFAULT_MU, "sigma": DEFAULT_SIGMA}
+            user_id=user_id, game=game, defaults={"mu": DEFAULT_MU, "sigma": DEFAULT_SIGMA}
         )
-    # Lock the players' ratings in one order everywhere: a player can be in
-    # two unconcluded matches of the same game
+    # Lock the players' ratings in one order everywhere
     list(
         Rating.objects.select_for_update()
         .filter(game=game, user__in=[score.user_id for score in scores])

@@ -1,11 +1,12 @@
+import threading
 from datetime import UTC, datetime, timedelta
 from math import factorial, prod, sqrt
-from unittest import mock
+from unittest import mock, skipUnless
 
 import time_machine
 from django.core.exceptions import ValidationError
-from django.db import DatabaseError, connection
-from django.test import SimpleTestCase, TestCase
+from django.db import DatabaseError, connection, transaction
+from django.test import SimpleTestCase, TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
@@ -1135,3 +1136,52 @@ class UpdateRatingsTests(TestCase):
             ),
             [("Tennis", [1, 2], 1), ("TestGame", [1, 2], 1), ("TestGame", [1, 3], 1)],
         )
+
+
+@skipUnless(connection.vendor == "postgresql", "PostgreSQL's row locks")
+class ConcurrentHandicapTests(TransactionTestCase):
+    """lock_handicaps() in two transactions at once, each on a connection of its own."""
+
+    def test_two_first_matches_of_a_format(self):
+        # Both find no handicaps. The second one's insert waits for the first
+        # transaction, then skips the rows it committed and locks them
+        game = Game.objects.create(game_name="Croquet")
+        created, release = threading.Event(), threading.Event()
+        results = {}
+
+        def first():
+            try:
+                with transaction.atomic():
+                    results["first"] = lock_handicaps(game, [1, 2, 3])
+                    created.set()
+                    release.wait(10)
+            finally:
+                connection.close()
+
+        def second():
+            created.wait(10)
+            try:
+                with transaction.atomic():
+                    results["second"] = lock_handicaps(game, [1, 2, 3])
+            except DatabaseError as error:
+                results["second"] = error
+            finally:
+                connection.close()
+
+        threads = [threading.Thread(target=first), threading.Thread(target=second)]
+        for thread in threads:
+            thread.start()
+        try:
+            self.assertTrue(created.wait(10))
+            threads[1].join(0.5)
+            self.assertTrue(threads[1].is_alive(), "The second didn't wait for the first")
+        finally:
+            release.set()
+            for thread in threads:
+                thread.join(10)
+
+        ids = {size: handicap.pk for size, handicap in results["first"].items()}
+        self.assertEqual(set(ids), {1, 2})
+        self.assertIsInstance(results["second"], dict, results["second"])
+        self.assertEqual({size: handicap.pk for size, handicap in results["second"].items()}, ids)
+        self.assertEqual(FormatHandicap.objects.filter(game=game).count(), 2)

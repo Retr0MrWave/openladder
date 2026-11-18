@@ -43,6 +43,10 @@ export interface paths {
          *     ignored, and they are NFKC-normalised. A wrong username or password, or a
          *     deactivated account, returns 400 `invalid_credentials`. The response sets
          *     new session and CSRF cookies.
+         *
+         *     Too many attempts from one address (30 a minute by default, counted with
+         *     the admin's login form) return 429 `too_many_requests`, with the seconds
+         *     to wait in `Retry-After`.
          */
         post: operations["matchmaking_api_auth_log_in"];
         delete?: never;
@@ -87,6 +91,9 @@ export interface paths {
          *     logged in. Every problem with the username and the password is returned
          *     at once, as 422 errors at `username` and `password`. The response sets new
          *     session and CSRF cookies.
+         *
+         *     Too many registrations from one address (60 an hour by default) return 429
+         *     `too_many_requests`, with the seconds to wait in `Retry-After`.
          */
         post: operations["matchmaking_api_auth_register"];
         delete?: never;
@@ -473,7 +480,7 @@ export interface components {
          * ErrorCode
          * @enum {string}
          */
-        ErrorCode: "bad_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "csrf_failed" | "not_found" | "no_current_match" | "match_concluded" | "scores_already_reported" | "scores_not_reported" | "scores_changed" | "validation_error";
+        ErrorCode: "bad_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "csrf_failed" | "not_found" | "no_current_match" | "match_concluded" | "scores_already_reported" | "scores_not_reported" | "scores_changed" | "validation_error" | "too_many_requests";
         /** ErrorOut */
         ErrorOut: {
             code: components["schemas"]["ErrorCode"];
@@ -898,6 +905,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
         };
     };
     matchmaking_api_auth_log_out: {
@@ -960,6 +976,15 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -190,6 +190,8 @@ class ErrorResponseTests(TestCase):
             HTTPStatus.UNAUTHORIZED: ErrorCode.unauthorized,
             HTTPStatus.FORBIDDEN: ErrorCode.forbidden,
             HTTPStatus.NOT_FOUND: ErrorCode.not_found,
+            # Ninja's Throttled
+            HTTPStatus.TOO_MANY_REQUESTS: ErrorCode.too_many_requests,
         }
         for status, code in expected.items():
             with self.subTest(status=status):
