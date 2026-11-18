@@ -11,17 +11,20 @@ yourself.
 - **The app server**: [uvicorn](https://www.uvicorn.org/) serving
   `openladder.asgi:application`. It answers everything: the API under
   `/api/`, the admin under `/admin/`, static files under `/static/`, the
-  health check at `/healthz`, and the SvelteKit app from `frontend/build/`.
-  No Node.js runs on the server.
+  health check at `/healthz`, the live-updates WebSocket at `/ws/v1/live`,
+  and the SvelteKit app from `frontend/build/`. No Node.js runs on the
+  server.
 - **The matchmaker**: `manage.py run_matchmaker`. Run exactly one, next to the
   app server.
 - **A reverse proxy** in front, such as Caddy or nginx. It terminates TLS and
-  passes every request to the app server.
+  passes every request to the app server, WebSockets included.
 - **A database**: PostgreSQL, or a SQLite file for a small site without
   Docker.
-- **Redis**, optionally: it keeps the login and registration rate limits'
-  counters, so that every app server process shares them. The site works
-  without it.
+- **Redis**, optionally: it carries [live updates](live-updates.md) from
+  the matchmaker and every app server process to the open pages, and keeps
+  the login and registration rate limits' counters, so that every process
+  shares them. The site works without it: pages then poll for changes, which
+  shows them a few seconds later.
 
 The app's paths, such as `/play` or `/matches/7`, all get the app's page
 (`frontend/build/200.html`), and the app's router takes over in the browser.
@@ -58,8 +61,9 @@ Internet ──80/443──► caddy (TLS) ──► web (uvicorn: the app, the 
   (`check --deploy`), then the migrations. Web and the matchmaker start only
   once it has succeeded, so new code never runs on an old schema.
 - **db** is PostgreSQL 18. Its data is in the `postgres_data` volume.
-- **redis** keeps the rate limits' counters in memory only. When it is down,
-  the site keeps working, without rate limits on logging in and registering.
+- **redis** carries live updates and keeps the rate limits' counters, in
+  memory only. When it is down, the site keeps working: pages poll for
+  changes, and logging in and registering aren't rate-limited.
 
 Caddy can reach web and nothing else: the other services sit on an internal
 network with no route out. Web, the matchmaker and migrate run as an
@@ -262,8 +266,10 @@ To use a proxy you already run on this server instead of Caddy, copy
 `compose.override.yaml` next to `compose.yaml`; Compose reads it by itself.
 It turns Caddy off and publishes web on `127.0.0.1:8000` only. Then point the
 proxy at `http://127.0.0.1:8000`. It must pass the `Host` header on, set
-`X-Forwarded-Proto`, and **replace** `X-Forwarded-For` with the client's
-address. With nginx, inside the `server` block that has your certificate:
+`X-Forwarded-Proto`, **replace** `X-Forwarded-For` with the client's address,
+and pass WebSockets on, for the [live updates](live-updates.md) at
+`/ws/v1/live`. With nginx, inside the `server` block that has your
+certificate:
 
 ```nginx
 location / {
@@ -272,8 +278,25 @@ location / {
     proxy_set_header X-Forwarded-Proto $scheme;
     # Replace, never append ($proxy_add_x_forwarded_for): a client must not choose its own address
     proxy_set_header X-Forwarded-For $remote_addr;
+    # WebSockets: the live updates
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
 }
 ```
+
+and, in the `http` block (once per server: other sites may share it):
+
+```nginx
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+```
+
+nginx closes a WebSocket that has been silent for 60 seconds
+(`proxy_read_timeout`); the app server pings every 25, so the default is
+fine.
 
 Requests reach web through Docker's port forwarding, so they come from the
 gateway of web's network. The override fixes that network's subnet
@@ -340,6 +363,14 @@ and their match in the database, so never run it against a production site.
   names `THROTTLE_RATES`, a rate limit setting isn't valid (`manage.py check`
   says which). The site keeps working, without rate limits on logging in and
   registering, until it is fixed.
+- **Changes show up only after a few seconds, such as "match found".** Live
+  updates aren't reaching the page, which polls instead. In the browser's
+  developer tools, the Network tab's WS filter shows the socket to
+  `/ws/v1/live`. If it closes with 4503, `REDIS_URL` isn't set. If it never
+  connects, your own proxy doesn't pass WebSockets on
+  ([Your own reverse proxy](#your-own-reverse-proxy)). "Couldn't publish live
+  updates" in the logs means that Redis is down.
+  [Live updates](live-updates.md#when-things-go-wrong) has the rest.
 - **Every visitor logs in from the same `172.…` or `fd…` address, and one
   person's failed logins lock everyone else out.** Something between the
   visitors and Caddy hides their addresses: IPv6 visitors on an older Docker
@@ -408,9 +439,10 @@ systemd.
 - Redis, optionally
 
 A SQLite file is fine for a venue or a club: the app server and the
-matchmaker share it on one machine. Without Redis, each app server process
-counts the rate limits on its own, so the limits are in effect a little
-higher.
+matchmaker share it on one machine. Without Redis, [live
+updates](live-updates.md) are off, so pages show changes a few seconds later,
+and each app server process counts the rate limits on its own, so the limits
+are in effect a little higher.
 
 ### Configuration
 
@@ -422,7 +454,7 @@ DJANGO_DEBUG=false
 DJANGO_SECRET_KEY=...                       # a long random string, kept secret
 DJANGO_ALLOWED_HOSTS=ladder.example.com     # the site's host name(s), comma-separated
 DATABASE_URL=postgres://openladder:PASSWORD@127.0.0.1:5432/openladder   # or leave it out for SQLite
-REDIS_URL=redis://127.0.0.1:6379/0          # optional
+REDIS_URL=redis://127.0.0.1:6379/0          # optional: live updates, shared rate limits
 ```
 
 Generate a secret key with
@@ -461,10 +493,10 @@ uv run --no-dev manage.py run_matchmaker                    # a second process; 
 `check --deploy` reports a missing app build (`openladder.E001`), an empty
 `static/` directory (`openladder.E002`), a rate limit setting that isn't valid
 (`openladder.E003`, which `migrate` and `run_matchmaker` check too) or a
-missing `REDIS_URL` (`openladder.W010`, a warning), as well as Django's own
-security warnings. Fix what it reports before you go on. The app server
-doesn't run these checks, so run `check --deploy` again after you change a
-setting.
+missing `REDIS_URL` (`openladder.W010`, a warning: no live updates), as well
+as Django's own security warnings. Fix what it reports before you go on. The
+app server doesn't run these checks, so run `check --deploy` again after you
+change a setting.
 
 uvicorn's `--workers` sets how many processes answer requests; two suit a
 small server. `--lifespan off` skips a startup step that Django doesn't use.
@@ -529,8 +561,8 @@ client's address, never append to it. uvicorn trusts those headers only from
 proxy on the same machine, Django sees that requests came over HTTPS and from
 the right address.
 
-[Caddy](https://caddyserver.com/) does all of this by default, and gets a
-certificate for you:
+[Caddy](https://caddyserver.com/) does all of this by default, WebSockets
+included, and gets a certificate for you:
 
 ```caddyfile
 ladder.example.com {
@@ -538,9 +570,9 @@ ladder.example.com {
 }
 ```
 
-With nginx, use the `location` block from
-[Your own reverse proxy](#your-own-reverse-proxy) inside the `server` block
-that has your certificate.
+With nginx, use the `location` block and the `map` from
+[Your own reverse proxy](#your-own-reverse-proxy): the `location` block goes
+inside the `server` block that has your certificate.
 
 If pages end in a redirect loop, the proxy doesn't set `X-Forwarded-Proto`, or
 it isn't on the same machine.

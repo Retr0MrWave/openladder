@@ -91,7 +91,8 @@ jobs:
       - run: pnpm build
 
   # A whole match against the real processes, run as in production: uvicorn serving the app's
-  # build, and the matchmaker as a process of its own (scripts/smoke.py)
+  # build, and the matchmaker as a process of its own, with live updates between them through
+  # Redis (scripts/smoke.py)
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -130,7 +131,7 @@ jobs:
       - name: Wait for the app server
         # The health check answers plain HTTP, before the HTTPS redirect
         run: timeout 30 sh -c 'until curl -fs http://127.0.0.1:8000/healthz; do sleep 1; done'
-      - run: uv run scripts/smoke.py http://127.0.0.1:8000 --forwarded-proto https
+      - run: uv run scripts/smoke.py http://127.0.0.1:8000 --forwarded-proto https --require-push
       - name: Show the processes' logs
         if: failure()
         run: |
@@ -140,7 +141,8 @@ jobs:
   # The production stack from compose.yaml, installed as docs/deployment.md says, then a whole match
   # through Caddy. With localhost as the domain Caddy uses its own certificate authority, so this
   # also covers TLS, the proxy headers, Secure cookies and the CSRF check over HTTPS, the dropped
-  # capabilities and the two networks, and the client address the rate limit sees behind Caddy.
+  # capabilities and the two networks, the client address the rate limit sees behind Caddy, and
+  # live updates over wss:// from both web's processes and the matchmaker's.
   compose:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -164,7 +166,7 @@ jobs:
       - run: docker compose exec -T web python manage.py seed_demo
       # --check-throttle: logins that claim other addresses in X-Forwarded-For still reach the
       # limit through Caddy
-      - run: uv run scripts/smoke.py https://localhost --insecure --check-throttle 5
+      - run: uv run scripts/smoke.py https://localhost --insecure --require-push --check-throttle 5
       # Those logins most likely all reached one app server process, over a connection Caddy kept
       # open, so they can't show that the processes share the count. Its key in Redis does
       - name: Check that the login count is kept in Redis
@@ -177,7 +179,7 @@ jobs:
           docker compose down
           docker compose up --detach
           timeout 300 sh -c 'until curl -kfs https://localhost/healthz; do sleep 3; done'
-      - run: uv run scripts/smoke.py https://localhost --insecure
+      - run: uv run scripts/smoke.py https://localhost --insecure --require-push
       - name: Show the services' state and logs
         if: failure()
         run: |

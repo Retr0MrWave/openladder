@@ -48,8 +48,8 @@ def check_redis(app_configs, **kwargs) -> list[Warning]:
         return []
     return [
         Warning(
-            "REDIS_URL isn't set, so each process counts the login and registration "
-            "rate limits on its own.",
+            "REDIS_URL isn't set, so live updates are off and each process counts the "
+            "login and registration rate limits on its own.",
             hint="Run Redis and set REDIS_URL, e.g. redis://127.0.0.1:6379/0 "
             "(docs/deployment.md). The Docker Compose setup does this for you.",
             id="openladder.W010",

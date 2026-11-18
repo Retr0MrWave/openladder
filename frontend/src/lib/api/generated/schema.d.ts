@@ -794,6 +794,81 @@ export interface components {
             items: components["schemas"]["LeaderboardEntryOut"][];
             me: components["schemas"]["LeaderboardEntryOut"] | null;
         };
+        /**
+         * LiveHello
+         * @description The first message, once the socket receives its user's events.
+         */
+        LiveHello: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "hello";
+            /**
+             * Protocol
+             * @default 1
+             * @constant
+             */
+            protocol: 1;
+            /** User Id */
+            user_id: number;
+            /** Ping Interval */
+            ping_interval: number;
+            /** Keepalive */
+            keepalive: boolean;
+        };
+        /**
+         * LiveMatchChanged
+         * @description `GET /api/v1/matches/{match_id}` may answer something new.
+         */
+        LiveMatchChanged: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "match.changed";
+            /** Match Id */
+            match_id: number;
+        };
+        /**
+         * LiveMatchmakingChanged
+         * @description `GET /api/v1/matchmaking/status` may answer something new.
+         */
+        LiveMatchmakingChanged: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "matchmaking.changed";
+        };
+        /**
+         * LivePing
+         * @description Sent every `ping_interval` seconds. Answer with `pong`.
+         */
+        LivePing: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "ping";
+        };
+        /**
+         * LivePong
+         * @description The answer to every `ping`: the only message the app sends.
+         */
+        LivePong: {
+            /**
+             * Type
+             * @default pong
+             * @constant
+             */
+            type: "pong";
+        };
+        /**
+         * LiveServerMessage
+         * @description Any message the server sends.
+         */
+        LiveServerMessage: components["schemas"]["LiveHello"] | components["schemas"]["LivePing"] | components["schemas"]["LiveMatchmakingChanged"] | components["schemas"]["LiveMatchChanged"];
     };
     responses: never;
     parameters: never;
@@ -834,6 +909,12 @@ export type RatingPointOut = components['schemas']['RatingPointOut'];
 export type LeaderboardQuery = components['schemas']['LeaderboardQuery'];
 export type LeaderboardEntryOut = components['schemas']['LeaderboardEntryOut'];
 export type LeaderboardPageOut = components['schemas']['LeaderboardPageOut'];
+export type LiveHello = components['schemas']['LiveHello'];
+export type LiveMatchChanged = components['schemas']['LiveMatchChanged'];
+export type LiveMatchmakingChanged = components['schemas']['LiveMatchmakingChanged'];
+export type LivePing = components['schemas']['LivePing'];
+export type LivePong = components['schemas']['LivePong'];
+export type LiveServerMessage = components['schemas']['LiveServerMessage'];
 export type $defs = Record<string, never>;
 export interface operations {
     matchmaking_api_auth_get_csrf_token: {

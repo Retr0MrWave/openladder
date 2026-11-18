@@ -29,7 +29,9 @@ export default defineConfig({
 			'/api': { target: django },
 			'/admin': { target: django },
 			// The admin's CSS and JavaScript
-			'/static': { target: django }
+			'/static': { target: django },
+			// Live updates. The kept Host header equals the page's origin, which the socket checks
+			'/ws': { target: django, ws: true }
 		}
 	},
 	test: {

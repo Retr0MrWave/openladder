@@ -23,6 +23,9 @@ together, and the first row in `score_id` order counts.
 A change that the match's state doesn't allow raises `MatchStateError`, and a
 result that doesn't list each team exactly once raises `TeamMismatch`. Both
 are raised before anything is written.
+
+Each change tells the match's players' open pages (`matchmaking.live`) once
+the transaction commits; a change rolled back tells nobody.
 """
 
 from collections.abc import Sequence
@@ -31,7 +34,7 @@ from itertools import groupby
 from django.http import Http404
 from django.utils import timezone
 
-from matchmaking import matchmaker
+from matchmaking import live, matchmaker
 from matchmaking.api.common import match_status
 from matchmaking.api.errors import ErrorCode
 from matchmaking.api.schemas import MatchStatus
@@ -145,6 +148,11 @@ def scores_changed() -> MatchStateError:
     )
 
 
+def players(scores: Sequence[Score]) -> list[int]:
+    """The ids of the match's players."""
+    return [score.user_id for score in scores]
+
+
 def rename_team(match: Match, scores: Sequence[Score], mine: Score, name: str) -> None:
     """Rename the team of `mine`'s player, until the match concludes."""
     if match.has_concluded:
@@ -153,6 +161,7 @@ def rename_team(match: Match, scores: Sequence[Score], mine: Score, name: str) -
     for score in team:
         score.team_name = name
     Score.objects.bulk_update(team, ["team_name"])
+    live.notify_match(match.pk, players(scores))
 
 
 def report_scores(match: Match, scores: Sequence[Score], mine: Score, result: Result) -> None:
@@ -178,6 +187,7 @@ def report_scores(match: Match, scores: Sequence[Score], mine: Score, result: Re
         score.score_confirmed = score.pk == mine.pk
     Score.objects.bulk_update(scores, ["score", "score_confirmed"])
     conclude_if_confirmed(match, scores)
+    live.notify_match(match.pk, players(scores))
 
 
 def confirm_scores(match: Match, scores: Sequence[Score], mine: Score, result: Result) -> None:
@@ -204,6 +214,7 @@ def confirm_scores(match: Match, scores: Sequence[Score], mine: Score, result: R
         mine.score_confirmed = True
         mine.save(update_fields=["score_confirmed"])
     conclude_if_confirmed(match, scores)
+    live.notify_match(match.pk, players(scores))
 
 
 def reject_scores(match: Match, scores: Sequence[Score], result: Result) -> None:
@@ -226,6 +237,7 @@ def reject_scores(match: Match, scores: Sequence[Score], result: Result) -> None
         score.score = None
         score.score_confirmed = False
     Score.objects.bulk_update(scores, ["score", "score_confirmed"])
+    live.notify_match(match.pk, players(scores))
 
 
 def conclude_if_confirmed(match: Match, scores: Sequence[Score]) -> None:
@@ -265,3 +277,5 @@ def conclude_if_confirmed(match: Match, scores: Sequence[Score]) -> None:
     )
     matchmaker.update_ratings(match)
     match.has_concluded, match.concluded_at = True, now
+    # Their current match may move on to an older unfinished one, or to none
+    live.notify_matchmaking(players(scores))

@@ -874,25 +874,29 @@ class ExpireTicketsTests(TestCase):
         ):
             Ticket.objects.create(user=user, queue=queue, upd_timestamp=now - since_heartbeat)
 
-        self.assertEqual(expire_tickets(), 1)
+        self.assertEqual(expire_tickets(), [abandoned.pk])
 
         self.assertEqual(set(Ticket.objects.values_list("user", flat=True)), {paused.pk, active.pk})
 
     @time_machine.travel(NOW, tick=False)
     def test_ticket_lasts_for_the_whole_expiry_time(self):
         queue = make_queue()
-        at_the_limit = make_user("alice")
+        at_the_limit, just_over, long_over = (
+            make_user("alice"),
+            make_user("bob"),
+            make_user("carol"),
+        )
         for user, since_heartbeat in (
             (at_the_limit, TICKET_EXPIRY),
-            (make_user("bob"), TICKET_EXPIRY + timedelta(microseconds=1)),
-            (make_user("carol"), TICKET_EXPIRY + timedelta(hours=1)),
+            (just_over, TICKET_EXPIRY + timedelta(microseconds=1)),
+            (long_over, TICKET_EXPIRY + timedelta(hours=1)),
         ):
             Ticket.objects.create(user=user, queue=queue, upd_timestamp=NOW - since_heartbeat)
 
-        self.assertEqual(expire_tickets(), 2)
+        self.assertEqual(expire_tickets(), [just_over.pk, long_over.pk])
 
         self.assertEqual(list(Ticket.objects.values_list("user", flat=True)), [at_the_limit.pk])
-        self.assertEqual(expire_tickets(), 0)
+        self.assertEqual(expire_tickets(), [])
 
 
 class UpdateRatingsTests(TestCase):

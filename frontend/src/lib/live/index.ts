@@ -1,4 +1,5 @@
-import { offline, type LiveSource } from './source.ts';
+import type { LiveSource } from './source.ts';
+import { liveSocket } from './socket.svelte.ts';
 
-/** The app's push source. Server push (#25) replaces this one line. */
-export const live: LiveSource = offline;
+/** The app's push source: the WebSocket to the server (#25). */
+export const live: LiveSource = liveSocket;

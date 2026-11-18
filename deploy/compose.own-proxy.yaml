@@ -1,5 +1,6 @@
 # Your own reverse proxy instead of Caddy (docs/deployment.md, "Your own reverse proxy"). Copy it
-# to compose.override.yaml next to compose.yaml, which Compose then reads by itself.
+# to compose.override.yaml next to compose.yaml, which Compose then reads by itself. The proxy
+# must pass WebSockets on too, for the live updates at /ws/v1/live: the guide has nginx's lines.
 services:
   caddy:
     profiles: [disabled] # never started

@@ -1,13 +1,14 @@
 # /// script
 # requires-python = ">=3.14"
-# dependencies = []
+# dependencies = ["websockets>=17.4"]
 # ///
 """
 An end-to-end check of a running OpenLadder: two new players play a 1v1
-through /api/v1, against the real web server and the matchmaker process.
+through /api/v1, against the real web server and the matchmaker process,
+and one of them follows it over the live-updates socket.
 
     uv run scripts/smoke.py http://127.0.0.1:8000
-    uv run scripts/smoke.py http://127.0.0.1:8000 --forwarded-proto https
+    uv run scripts/smoke.py http://127.0.0.1:8000 --forwarded-proto https --require-push
     uv run scripts/smoke.py https://localhost --insecure --check-throttle 5
 
 The server needs the app's build (`pnpm --dir frontend build`), a queue whose
@@ -22,6 +23,12 @@ trusts from 127.0.0.1, so a production-mode server without a proxy in front
 treats the requests as HTTPS (no redirect to https://, `Secure` cookies).
 `--insecure` accepts a certificate the system doesn't trust, such as a local
 proxy's.
+
+The live-updates steps open /ws/v1/live as the second player, before the
+search. The matchmaker's "match found" must then arrive over it within
+seconds: it comes from another process, so this shows that Redis carries
+it. A server without Redis closes the socket with 4503, and these steps are
+skipped, unless `--require-push` makes that a failure.
 
 `--check-throttle N` adds a last step for a server whose login limit is N per
 minute (`OPENLADDER_THROTTLE_LOGIN=N/minute`): failed logins, each claiming
@@ -52,10 +59,19 @@ from http.cookies import SimpleCookie
 from typing import Any
 from urllib.parse import urlsplit
 
+from websockets.exceptions import ConnectionClosed, InvalidStatus
+from websockets.sync.client import ClientConnection
+from websockets.sync.client import connect as connect_socket
+
 # A request that takes longer than this has failed
 REQUEST_TIMEOUT = 30
 # How often the players send heartbeats while they wait for their match
 HEARTBEAT_INTERVAL = 2
+# How long a live update may take to arrive
+LIVE_TIMEOUT = 5
+# The live-updates socket's close codes (matchmaking/live/events.py)
+UNAUTHORIZED = 4401
+PUSH_DISABLED = 4503
 
 
 @dataclass
@@ -114,11 +130,11 @@ class Client:
 
     def __post_init__(self):
         handlers: list[urllib.request.BaseHandler] = [NoRedirects()]
+        self.ssl_context = ssl.create_default_context()
         if self.insecure:
-            context = ssl.create_default_context()
-            context.check_hostname = False
-            context.verify_mode = ssl.CERT_NONE
-            handlers.append(urllib.request.HTTPSHandler(context=context))
+            self.ssl_context.check_hostname = False
+            self.ssl_context.verify_mode = ssl.CERT_NONE
+            handlers.append(urllib.request.HTTPSHandler(context=self.ssl_context))
         self.opener = urllib.request.build_opener(*handlers)
         parts = urlsplit(self.base)
         self.origin = f"{self.forwarded_proto or parts.scheme}://{parts.netloc}"
@@ -175,6 +191,79 @@ class Client:
     def put(self, path: str, body: Any = None, **kwargs) -> Response:
         return self.request("PUT", path, body, **kwargs)
 
+    def live(self, origin: str | None = None) -> ClientConnection:
+        """
+        Opens the live-updates socket as this browser's page would: with its
+        cookies and its origin, unless `origin` says otherwise. Use it as a
+        context manager. Raises `InvalidStatus` if the server refuses the
+        handshake.
+        """
+        parts = urlsplit(self.base)
+        headers = {}
+        if self.forwarded_proto:
+            headers["X-Forwarded-Proto"] = self.forwarded_proto
+        if self.cookies:
+            headers["Cookie"] = "; ".join(f"{name}={value}" for name, value in self.cookies.items())
+        secure = parts.scheme == "https"
+        return connect_socket(
+            f"{'wss' if secure else 'ws'}://{parts.netloc}/ws/v1/live",
+            origin=origin or self.origin,
+            additional_headers=headers,
+            ssl=self.ssl_context if secure else None,
+            proxy=None,
+            open_timeout=REQUEST_TIMEOUT,
+            close_timeout=2,
+        )
+
+
+class SocketClosed(Exception):
+    def __init__(self, code: int | None):
+        super().__init__(f"The live-updates socket closed with {code}")
+        self.code = code
+
+
+@dataclass
+class LiveSocket:
+    """An open live-updates socket, which reads the server's messages."""
+
+    connection: ClientConnection
+
+    def receive(self, timeout: float = LIVE_TIMEOUT) -> dict | None:
+        """
+        The next message other than a ping, or None if none comes in time.
+        Raises `SocketClosed` if the server closes the socket.
+        """
+        deadline = time.monotonic() + timeout
+        while (left := deadline - time.monotonic()) > 0:
+            try:
+                message = json.loads(self.connection.recv(timeout=left))
+            except TimeoutError:
+                return None
+            except ConnectionClosed as closed:
+                raise SocketClosed(closed.rcvd.code if closed.rcvd else None) from None
+            if message.get("type") != "ping":
+                return message
+        return None
+
+    def expect(self, *wanted: dict) -> None:
+        """
+        Reads until each of `wanted` has arrived, in any order, each within
+        LIVE_TIMEOUT of the message before. Other messages may come between.
+        """
+        missing, seen = list(wanted), []
+        while missing:
+            try:
+                message = self.receive()
+            except SocketClosed as closed:
+                raise StepFailed(f"{closed}, after {seen}") from None
+            if message is None:
+                raise StepFailed(
+                    f"Expected {list(wanted)} within {LIVE_TIMEOUT} s each, got {seen}"
+                )
+            seen.append(message)
+            if message in missing:
+                missing.remove(message)
+
 
 def expect(response: Response, status: int) -> Response:
     if response.status != status:
@@ -215,6 +304,10 @@ class Smoke:
         self.password = f"{secrets.token_urlsafe(24)}-P4ss"
         self.a = Player(f"smoke-{suffix}-a", self.client())
         self.b = Player(f"smoke-{suffix}-b", self.client())
+        # B's live-updates socket; None while live updates are off on the server
+        self.live: LiveSocket | None = None
+        # Closes the sockets at the end
+        self.sockets = contextlib.ExitStack()
 
     def client(self) -> Client:
         return Client(self.base, self.args.forwarded_proto, self.args.insecure)
@@ -226,13 +319,17 @@ class Smoke:
             ("other files, missing paths, old URLs", self.other_paths),
             ("register two players", self.register),
             ("the CSRF check", self.csrf_check),
+            ("a live-updates socket, and another site's refused", self.live_open),
             ("find a 1v1 queue", self.find_queue),
             ("search until the matchmaker matches them", self.search),
+            ("the matchmaker's live update", self.live_match_found),
             ("the match room", self.match_room),
             ("report and confirm the result", self.play),
+            ("the match's live updates", self.live_match_changed),
             ("stats, leaderboard and rating history", self.stats),
             ("the admin", self.admin),
             ("log out", self.log_out),
+            ("logging out closes the live-updates socket", self.live_log_out),
         ]
         if self.args.check_throttle:
             # Last: it leaves this address unable to log in for a minute
@@ -241,15 +338,18 @@ class Smoke:
 
     def run(self) -> int:
         started = time.monotonic()
-        for number, (title, step) in enumerate(self.steps(), 1):
-            try:
-                note = step()
-            except StepFailed as failure:
-                print(f"FAIL {number:2}. {title}: {failure}", file=sys.stderr)
-                if failure.response is not None:
-                    print(failure.response.describe(), file=sys.stderr)
-                return 1
-            print(f"ok   {number:2}. {title}" + (f": {note}" if note else ""), flush=True)
+        try:
+            for number, (title, step) in enumerate(self.steps(), 1):
+                try:
+                    note = step()
+                except StepFailed as failure:
+                    print(f"FAIL {number:2}. {title}: {failure}", file=sys.stderr)
+                    if failure.response is not None:
+                        print(failure.response.describe(), file=sys.stderr)
+                    return 1
+                print(f"ok   {number:2}. {title}" + (f": {note}" if note else ""), flush=True)
+        finally:
+            self.sockets.close()
         print(f"Smoke test passed in {time.monotonic() - started:.1f} s")
         return 0
 
@@ -321,6 +421,41 @@ class Smoke:
         check(error["code"] == "csrf_failed", "Expected csrf_failed", response)
 
     # 6
+    def live_open(self) -> str:
+        try:
+            with self.b.client.live(origin="https://evil.example"):
+                pass
+        except InvalidStatus as error:
+            check(
+                error.response.status_code == 403,
+                f"Expected 403 for another site's page, got {error.response.status_code}",
+            )
+        else:
+            raise StepFailed("A socket from https://evil.example was accepted")
+
+        try:
+            live = LiveSocket(self.sockets.enter_context(self.b.client.live()))
+        except InvalidStatus as error:
+            raise StepFailed(f"The handshake was refused: {error.response.status_code}") from None
+        try:
+            hello = live.receive()
+        except SocketClosed as closed:
+            if closed.code != PUSH_DISABLED:
+                raise StepFailed(str(closed)) from None
+            if self.args.require_push:
+                raise StepFailed(
+                    "Live updates are off on this server (4503). Is REDIS_URL set?"
+                ) from None
+            return "push disabled, skipped"
+        self.live = live
+        check(hello is not None, f"No hello within {LIVE_TIMEOUT} s")
+        check(
+            hello["type"] == "hello" and hello["protocol"] == 1 and hello["user_id"] == self.b.id,
+            f"Expected a hello for user {self.b.id}, got {hello}",
+        )
+        return f"hello for {self.b.name}"
+
+    # 7
     def find_queue(self) -> str:
         games = self.a.api("GET", "/games")
         for game in games:
@@ -330,7 +465,7 @@ class Smoke:
                     return f"{game['name']} {queue['name']}"
         raise StepFailed(f"No queue with team_sizes [1, 1] in {games} (run seed_demo)")
 
-    # 7
+    # 8
     def search(self) -> str:
         try:
             for player in (self.a, self.b):
@@ -360,7 +495,20 @@ class Smoke:
                 )
             time.sleep(HEARTBEAT_INTERVAL)
 
-    # 8
+    # 9
+    def live_match_found(self) -> str:
+        if self.live is None:
+            return "skipped"
+        # One for B's own search, one from the matchmaker's process
+        try:
+            self.live.expect({"type": "matchmaking.changed"}, {"type": "matchmaking.changed"})
+        except StepFailed as failure:
+            raise StepFailed(
+                f"{failure}. The second comes from the matchmaker: does it reach Redis?"
+            ) from None
+        return "from the app server and from the matchmaker"
+
+    # 10
     def match_room(self) -> None:
         rooms = [player.api("GET", "/matches/current") for player in (self.a, self.b)]
         for player, room in zip((self.a, self.b), rooms, strict=True):
@@ -378,7 +526,7 @@ class Smoke:
         )
         self.room = rooms[0]
 
-    # 9
+    # 11
     def play(self) -> str:
         path = f"/matches/{self.match_id}"
         mine = self.room["my_team_index"]
@@ -404,7 +552,17 @@ class Smoke:
         check(deltas[self.a.id] > 0, f"The winner's rating went down: {room}")
         return f"{self.a.name} {deltas[self.a.id]:+}, {self.b.name} {deltas[self.b.id]:+}"
 
-    # 10
+    # 12
+    def live_match_changed(self) -> str:
+        if self.live is None:
+            return "skipped"
+        # A's report and B's confirmation; then the concluded match moves B's
+        # current match on
+        changed = {"type": "match.changed", "match_id": self.match_id}
+        self.live.expect(changed, changed, {"type": "matchmaking.changed"})
+        return f"match {self.match_id}"
+
+    # 13
     def stats(self) -> None:
         game_id = self.game["id"]
         stats = self.a.api("GET", "/me/stats")
@@ -421,16 +579,28 @@ class Smoke:
         [game] = [game for game in self.a.api("GET", "/games") if game["id"] == game_id]
         check(game["my_rating"] is not None, f"Expected a rating: {game}")
 
-    # 11
+    # 14
     def admin(self) -> None:
         expect(self.client().get("/admin/login/"), 200)
 
-    # 12
+    # 15
     def log_out(self) -> None:
         expect(self.a.client.post("/api/v1/auth/logout"), 204)
         expect(self.a.client.get("/api/v1/me"), 401)
 
-    # 13, with --check-throttle
+    # 16
+    def live_log_out(self) -> str:
+        if self.live is None:
+            return "skipped"
+        expect(self.b.client.post("/api/v1/auth/logout"), 204)
+        try:
+            message = self.live.receive()
+        except SocketClosed as closed:
+            check(closed.code == UNAUTHORIZED, f"Expected 4401, got {closed.code}")
+            return "4401"
+        raise StepFailed(f"Expected the socket to close with 4401, got {message}")
+
+    # 17, with --check-throttle
     def login_limit(self) -> str:
         limit = self.args.check_throttle
         client = self.client()
@@ -499,6 +669,11 @@ def main() -> int:
         type=float,
         default=60,
         help="seconds to wait for the matchmaker to match the players (default: 60)",
+    )
+    parser.add_argument(
+        "--require-push",
+        action="store_true",
+        help="fail if live updates are off on the server (no Redis), instead of skipping them",
     )
     parser.add_argument(
         "--check-throttle",

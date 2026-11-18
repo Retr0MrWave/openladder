@@ -155,7 +155,7 @@ class RunMatchmakerTests(TestCase):
 
         with (
             self.patch_tick(ticks_then_stop([], [])) as fake_tick,
-            mock.patch.object(run_matchmaker, "expire_tickets", side_effect=[error, 0]),
+            mock.patch.object(run_matchmaker, "expire_tickets", side_effect=[error, []]),
             self.assertLogs(run_matchmaker.logger, "ERROR") as logs,
         ):
             self.run_command()
