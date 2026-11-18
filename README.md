@@ -1,9 +1,12 @@
 # OpenLadder
 
-Open-source matchmaking and skill ratings for real-world games and sports.
+Open-source matchmaking and skill ratings for multiplayer games that don't
+have their own.
 
-Players queue for a game, OpenLadder groups them into balanced teams by
-rating, and after the match the players report and confirm the score. Ratings
+Many multiplayer games, older ones especially, only offer server browsers or
+private lobbies. OpenLadder adds the missing matchmaking: players queue on its
+website, it groups them into balanced teams by rating, they play the match in
+the game itself, and afterwards they report and confirm the score. Ratings
 update automatically and feed per-game leaderboards and rating history graphs.
 [docs/ratings.md](docs/ratings.md) explains how ratings work.
 
@@ -107,8 +110,8 @@ staff reset it for them: open the user under **Users** in the admin and choose
 
 A queue's **match format** is a comma-separated list of team sizes, for
 example `1,1` for 1v1 or `2,2` for 2v2. It needs at least two teams, each of
-at least one player. Turn on a game's **lower score wins** for games like
-golf.
+at least one player. Turn on a game's **lower score wins** for games where
+the lowest score wins, such as races scored by finishing time.
 
 ### Running the matchmaker
 

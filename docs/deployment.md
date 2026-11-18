@@ -73,7 +73,7 @@ unprivileged user, with no Linux capabilities and a read-only filesystem.
 
 - A Linux server with [Docker Engine](https://docs.docker.com/engine/install/)
   27 or later and its Compose plugin (`docker compose`)
-- 1 vCPU and 1 GB of memory for a club or a venue. Building the image on the
+- 1 vCPU and 1 GB of memory for a small community. Building the image on the
   server needs more memory than running it: add 1–2 GB of swap.
 - A domain name whose A record points at the server, and its AAAA record too
   if the server has IPv6
@@ -140,9 +140,9 @@ The settings come from `.env`, next to `compose.yaml`. After changing one,
 | `DJANGO_LOG_LEVEL` | `INFO` | How much OpenLadder itself logs. |
 | `VITE_SOURCE_URL` | the upstream repository | Where the app's "Source code" link points ([Source code](#source-code)). It is built into the app, so run `docker compose up -d --build` after changing it. |
 
-The rate limits are generous because a venue's players often share one
-address: forty people signing in at the start of a session must not lock each
-other out. Write a limit as `N/second`, `N/minute`, `N/hour` or `N/day`.
+The rate limits are generous because players on one network (a LAN event, a
+shared flat, a university) share one address: forty people signing in at the
+start of an event must not lock each other out. Write a limit as `N/second`, `N/minute`, `N/hour` or `N/day`.
 Short units such as `30/min` or `30/m` work too, and `5/10minutes` means 5
 every 10 minutes. migrate checks the limits on every `up`: if one isn't valid
 (`openladder.E003`), it fails, and web and the matchmaker don't start.
@@ -438,7 +438,7 @@ systemd.
 - PostgreSQL, or nothing for a SQLite file
 - Redis, optionally
 
-A SQLite file is fine for a venue or a club: the app server and the
+A SQLite file is fine for a small community: the app server and the
 matchmaker share it on one machine. Without Redis, [live
 updates](live-updates.md) are off, so pages show changes a few seconds later,
 and each app server process counts the rate limits on its own, so the limits

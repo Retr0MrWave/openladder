@@ -23,7 +23,8 @@ class Game(models.Model):
     game_id = models.AutoField(primary_key=True)
     game_name = models.CharField(max_length=15)
     lower_score_wins = models.BooleanField(
-        default=False, help_text="Whether the lowest score wins a match, as in golf."
+        default=False,
+        help_text="Whether the lowest score wins a match, as in a race scored by finishing time.",
     )
     icon = models.CharField(max_length=20, choices=Icon, blank=True)
 

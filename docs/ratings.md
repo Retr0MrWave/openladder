@@ -152,7 +152,7 @@ second, and "11,11" with 22 players takes longer than those 5 seconds.
 Because a team's skill is the sum of its players', the model assumes that two
 players are much stronger than one. With three new players, the single player
 in "1,2" has a 5.4% chance to win; with three equally skilled established
-players, almost none. Whether that's true depends on the sport.
+players, almost none. Whether that's true depends on the game.
 
 So each uneven format learns its own handicap. A `FormatHandicap` is a
 pseudo-player that plays for every team smaller than the format's largest:
@@ -175,7 +175,8 @@ over. The replay command below recomputes them too.
 
 ## Games where a lower score wins
 
-For games like golf, turn on the game's **Lower score wins** setting in the
+For games where the lowest score wins, such as races scored by finishing time,
+turn on the game's **Lower score wins** setting in the
 admin. Players still report the actual scores; the scores are negated before
 rating, so the lowest one wins, and equal scores are still a tie.
 

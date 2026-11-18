@@ -6,8 +6,8 @@ CONTRIBUTING.md applies to agents too.
 
 ## Project
 
-OpenLadder is a Django app for matchmaking and skill ratings in real-world
-games and sports: a SvelteKit single-page app backed by a Django Ninja JSON
+OpenLadder adds matchmaking and skill ratings to multiplayer games that don't
+have their own: a SvelteKit single-page app backed by a Django Ninja JSON
 API. [docs/ratings.md](docs/ratings.md) explains the rating model, fairness
 and the replay command, including legal limits on what the rating code may
 do. [docs/deployment.md](docs/deployment.md) explains how production runs it.
