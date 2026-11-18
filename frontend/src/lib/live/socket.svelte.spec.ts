@@ -208,6 +208,24 @@ describe('connecting', () => {
 		expect(t.live.state).toBe('open');
 	});
 
+	it('stays off for the page load when the browser won’t open a socket', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const session = new Session();
+		session.signedIn(alice);
+		const env = fakeEnv();
+		const open = vi.fn(() => {
+			throw new DOMException('Not here', 'SecurityError');
+		});
+		const live = new LiveSocket({ session, env, open, url: () => URL });
+		offs.push(live.subscribe(() => {}));
+
+		expect(live.state).toBe('off');
+		expect(warn).toHaveBeenCalledOnce();
+		vi.advanceTimersByTime(10 * 60_000);
+		env.focus();
+		expect(open).toHaveBeenCalledOnce();
+	});
+
 	it('stops when nothing listens any more, and starts again', () => {
 		const t = setup();
 		const stop = t.listen();
@@ -492,6 +510,17 @@ describe('liveness', () => {
 		vi.advanceTimersByTime(1);
 		expect(t.sockets).toHaveLength(2);
 		expect(t.live.state).toBe('connecting');
+	});
+
+	it('keeps its own ping interval when the server’s makes no sense', () => {
+		const t = setup({ random: () => 0 });
+		t.listen();
+		t.socket.hello(alice, { pingInterval: 0 });
+
+		vi.advanceTimersByTime(WATCHDOG_INTERVALS * 25_000 - 1);
+
+		expect(t.socket.closedWith).toBeNull();
+		expect(t.live.state).toBe('open');
 	});
 
 	it('times the watchdog with the server’s ping interval', () => {

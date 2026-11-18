@@ -211,7 +211,15 @@ export class LiveSocket implements LiveSource {
 		if (!this.#stop || !this.#open || this.#socket || this.#blocked) return;
 		if (this.#userId === null || !this.#env.online()) return;
 
-		const socket = this.#open(this.#url());
+		let socket: SocketLike;
+		try {
+			socket = this.#open(this.#url());
+		} catch (error) {
+			// Such as a page whose address the browser won't connect to: it would fail every time
+			console.warn('Live updates: no socket', error);
+			this.#blocked = 'page';
+			return;
+		}
 		this.#socket = socket;
 		socket.onmessage = (event) => {
 			if (this.#socket === socket) this.#receive(socket, event.data);
@@ -269,7 +277,7 @@ export class LiveSocket implements LiveSource {
 			this.#blocked = 'user';
 			return;
 		}
-		this.#pingInterval = hello.ping_interval;
+		this.#pingInterval = hello.ping_interval > 0 ? hello.ping_interval : DEFAULT_PING_INTERVAL;
 		this.#keepalive = hello.keepalive;
 		this.#armWatchdog();
 		clearTimeout(this.#settled);
