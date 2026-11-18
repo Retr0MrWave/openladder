@@ -121,8 +121,9 @@ resolve a merge conflict: rebase and regenerate them.
 ## Rules
 
 - Work on one branch and pull request per issue; never push to `main`
-  directly. PRs are squash-merged, so make the PR title a commit-style
-  subject.
+  directly. A small fix (a typo, wording, styling, a bug fix in one or two
+  files) may skip the issue if its PR says what was wrong. PRs are
+  squash-merged, so make the PR title a commit-style subject.
 - Keep changes focused; match the surrounding code's style.
 - Don't add entries to `[tool.ruff.lint.per-file-ignores]`; fix the code
   instead.
