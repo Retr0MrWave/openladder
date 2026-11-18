@@ -60,6 +60,18 @@ PR.
 Never edit the generated files by hand, not even to resolve a merge conflict:
 rebase and regenerate them.
 
+### Live updates
+
+Open pages hear about changes over a WebSocket
+([docs/live-updates.md](docs/live-updates.md)). Code that changes what
+`GET /api/v1/matchmaking/status` or `GET /api/v1/matches/{match_id}` answers
+calls `matchmaking.live.notify_matchmaking()` or `notify_match()` after its
+writes, in the same transaction, with the users whose pages show it. A
+forgotten call doesn't break anything, since pages poll as well, but the
+change shows up up to 30 seconds late. The live-updates messages are part of
+the API schema: after changing `matchmaking/live/events.py`, run
+`pnpm --dir frontend api:gen` too.
+
 ### Code style
 
 - Python is formatted and linted with [ruff](https://docs.astral.sh/ruff/).

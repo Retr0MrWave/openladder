@@ -21,6 +21,8 @@ update automatically and feed per-game leaderboards and rating history graphs.
   other players then confirm
 - Per-game ratings, leaderboards and rating history, with a learned handicap
   for uneven formats such as 1v2, and games where the lowest score wins
+- Live updates: "match found" and the other players' scores show up at once,
+  even in a background tab
 - Django admin for managing games, queues, matches and users
 
 ## Getting started
@@ -42,9 +44,10 @@ uv run honcho -f Procfile.dev start  # start the web server and the matchmaker
 ```
 
 [honcho](https://honcho.readthedocs.io/) runs the two processes listed in
-[`Procfile.dev`](Procfile.dev): Django's development server, which serves the
-API and the admin, and the matchmaker. With the web server alone you can
-browse the site, but no matches will be made.
+[`Procfile.dev`](Procfile.dev): the web server, uvicorn, which serves the API,
+the admin and the live updates and reloads when the code changes, and the
+matchmaker. With the web server alone you can browse the site, but no matches
+will be made.
 
 The app is a SvelteKit single-page app in `frontend/`. In a second terminal,
 start its development server:
@@ -54,12 +57,23 @@ pnpm --dir frontend dev  # http://localhost:5173
 ```
 
 Then open <http://localhost:5173>. It reloads as you edit the app, and
-forwards `/api`, `/admin` and `/static` to Django on port 8000. Press Ctrl+C in
-each terminal to stop.
+forwards `/api`, `/admin`, `/static` and `/ws` to Django on port 8000. Press
+Ctrl+C in each terminal to stop.
 
 Django serves the app at <http://127.0.0.1:8000> as well, from its last build
 (`pnpm --dir frontend build`), the way a production server does. Without a
 build, its pages say how to make one.
+
+### Live updates (optional)
+
+Pages hear about changes, such as "match found", over a WebSocket, and Redis
+carries them from the matchmaker's process to it. Without Redis, the default,
+pages poll instead and show changes a few seconds later; nothing else
+changes. To work with live updates, start Redis with
+`docker compose -f compose.dev.yaml up -d redis` (or run a local
+`redis-server`), set `REDIS_URL=redis://127.0.0.1:6379/0` in `.env` and
+restart honcho. [docs/live-updates.md](docs/live-updates.md) explains how
+they work.
 
 ### Playing a test match
 
@@ -182,6 +196,10 @@ pnpm --dir frontend build
 uv run honcho -f Procfile.dev start            # in another terminal
 uv run scripts/smoke.py http://127.0.0.1:8000
 ```
+
+With Redis running (see [Live updates](#live-updates-optional)), it also
+follows the match over the live-updates socket; `--require-push` makes their
+absence a failure, as in CI.
 
 Each run registers two new users (`smoke-…`), who stay in the database with
 their match, so only run it against a development or staging database, never

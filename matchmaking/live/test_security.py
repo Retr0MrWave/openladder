@@ -62,6 +62,7 @@ class SameOriginTests(SimpleTestCase):
         self.assertTrue(await self.handshake(origin="https://app.example.net"))
         self.assertFalse(await self.handshake(origin="http://ladder.example.org"))
         self.assertFalse(await self.handshake(origin="https://example.org"))
+        self.assertFalse(await self.handshake(origin="https://[app.example.net"))
 
     @override_settings(DEBUG=True, ALLOWED_HOSTS=[])
     async def test_the_vite_dev_server_in_debug_mode(self):

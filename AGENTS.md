@@ -27,6 +27,10 @@ do. [docs/deployment.md](docs/deployment.md) explains how production runs it.
     ratings and deltas, rating order and the provisional rule
   - `scoring.py`: the rules for reporting, confirming and rejecting a
     match's result
+  - `live/`: live updates ([docs/live-updates.md](docs/live-updates.md)):
+    the `/ws/v1/live` WebSocket (Django Channels, Redis between processes),
+    its typed messages (`events.py`, exported into the API schema) and
+    `notify_matchmaking()` / `notify_match()`, which publish after commit
   - `api/`: the Django Ninja API under `/api/v1/`, one router per area.
     Shared modules:
     - `security.py`: `session_auth` (the default) and `csrf_auth` (login,
@@ -43,7 +47,8 @@ do. [docs/deployment.md](docs/deployment.md) explains how production runs it.
   `adapter-static` into `frontend/build/`, which Django serves. Config is in
   `vite.config.ts`; there is no `svelte.config.js` since SvelteKit 3
 - `scripts/smoke.py`: plays a match through `/api/v1` against a running web
-  server and matchmaker (CI's `smoke` job); standard library only
+  server and matchmaker, and follows it over the live-updates socket (CI's
+  `smoke` and `compose` jobs); its one dependency is in its inline metadata
 - `Dockerfile`, `compose.yaml`, `deploy/`: the production image and Docker
   Compose stack ([docs/deployment.md](docs/deployment.md));
   `openladder/test_deploy_files.py` checks their safety rules without Docker.
@@ -84,7 +89,7 @@ Always run Python through uv:
 cp .env.example .env                          # once, for local settings
 uv run manage.py migrate
 uv run manage.py seed_demo
-uv run honcho -f Procfile.dev start           # dev server + matchmaker
+uv run honcho -f Procfile.dev start           # dev server (uvicorn) + matchmaker
 uv run pytest                                 # tests
 uv run pytest --cov --cov-report=term-missing # tests with a coverage report, as in CI
 uv run ruff check . && uv run ruff format .   # lint + format
@@ -99,7 +104,7 @@ Run the frontend's commands in `frontend/` with pnpm (Node 24+):
 ```sh
 pnpm install
 pnpm exec playwright install --only-shell chromium  # once, for component tests
-pnpm dev                                            # :5173, proxies /api to Django on :8000
+pnpm dev                                            # :5173, proxies /api and /ws to Django on :8000
 pnpm lint && pnpm check && pnpm test && pnpm build
 pnpm format
 pnpm add -D <pkg>                                   # dependencies (never npm or yarn)
@@ -122,6 +127,11 @@ resolve a merge conflict: rebase and regenerate them.
 - Don't add entries to `[tool.ruff.lint.per-file-ignores]`; fix the code
   instead.
 - Commit migrations together with model changes.
+- Any change to what `GET /api/v1/matchmaking/status` or
+  `GET /api/v1/matches/{id}` answers calls `matchmaking.live`'s
+  `notify_matchmaking()` or `notify_match()` after its writes, in the same
+  transaction. After changing `matchmaking/live/events.py`, run
+  `pnpm --dir frontend api:gen` as for the API.
 - Never commit secrets, `.env`, `db.sqlite3` or other databases.
 - Don't rewrite published history or force-push to `main`.
 - Keep scratch plans and notes out of the repository. Use an untracked
