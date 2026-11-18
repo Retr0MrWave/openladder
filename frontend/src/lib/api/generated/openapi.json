@@ -2357,6 +2357,140 @@
         ],
         "title": "LeaderboardPageOut",
         "type": "object"
+      },
+      "LiveHello": {
+        "description": "The first message, once the socket receives its user's events.",
+        "properties": {
+          "type": {
+            "const": "hello",
+            "default": "hello",
+            "title": "Type",
+            "type": "string"
+          },
+          "protocol": {
+            "const": 1,
+            "default": 1,
+            "title": "Protocol",
+            "type": "integer"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          },
+          "ping_interval": {
+            "title": "Ping Interval",
+            "type": "number"
+          },
+          "keepalive": {
+            "title": "Keepalive",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "protocol",
+          "user_id",
+          "ping_interval",
+          "keepalive"
+        ],
+        "title": "LiveHello",
+        "type": "object"
+      },
+      "LiveMatchChanged": {
+        "description": "`GET /api/v1/matches/{match_id}` may answer something new.",
+        "properties": {
+          "type": {
+            "const": "match.changed",
+            "default": "match.changed",
+            "title": "Type",
+            "type": "string"
+          },
+          "match_id": {
+            "title": "Match Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "type",
+          "match_id"
+        ],
+        "title": "LiveMatchChanged",
+        "type": "object"
+      },
+      "LiveMatchmakingChanged": {
+        "description": "`GET /api/v1/matchmaking/status` may answer something new.",
+        "properties": {
+          "type": {
+            "const": "matchmaking.changed",
+            "default": "matchmaking.changed",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "LiveMatchmakingChanged",
+        "type": "object"
+      },
+      "LivePing": {
+        "description": "Sent every `ping_interval` seconds. Answer with `pong`.",
+        "properties": {
+          "type": {
+            "const": "ping",
+            "default": "ping",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "LivePing",
+        "type": "object"
+      },
+      "LivePong": {
+        "description": "The answer to every `ping`: the only message the app sends.",
+        "properties": {
+          "type": {
+            "const": "pong",
+            "default": "pong",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "LivePong",
+        "type": "object"
+      },
+      "LiveServerMessage": {
+        "description": "Any message the server sends.",
+        "discriminator": {
+          "mapping": {
+            "hello": "#/components/schemas/LiveHello",
+            "match.changed": "#/components/schemas/LiveMatchChanged",
+            "matchmaking.changed": "#/components/schemas/LiveMatchmakingChanged",
+            "ping": "#/components/schemas/LivePing"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/LiveHello"
+          },
+          {
+            "$ref": "#/components/schemas/LivePing"
+          },
+          {
+            "$ref": "#/components/schemas/LiveMatchmakingChanged"
+          },
+          {
+            "$ref": "#/components/schemas/LiveMatchChanged"
+          }
+        ],
+        "title": "LiveServerMessage"
       }
     },
     "securitySchemes": {

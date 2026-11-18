@@ -97,6 +97,8 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = "openladder.wsgi.application"
+# For tooling: uvicorn is given the path itself
+ASGI_APPLICATION = "openladder.asgi.application"
 
 
 # Database
@@ -219,8 +221,9 @@ THROTTLE_RATES = {
     "register": env("OPENLADDER_THROTTLE_REGISTER", default="60/hour"),
 }
 
-# Redis keeps the rate limits' counters, which every process then shares. It is
-# never required: without it each process counts on its own, and while it is
+# Redis keeps the rate limits' counters, which every process then shares, and
+# carries live updates between processes (below). It is never required:
+# without it each process counts on its own and the app polls, and while it is
 # down the rate limits let every request through (matchmaking/api/throttling.py).
 REDIS_URL = env("REDIS_URL", default=None)
 if REDIS_URL:
@@ -235,6 +238,28 @@ if REDIS_URL:
             "OPTIONS": {"socket_connect_timeout": 1, "socket_timeout": 1},
         }
     }
+
+# Live updates (matchmaking.live, docs/live-updates.md) go through Redis, which
+# carries the matchmaker's "match found" from its own process to the app
+# server's sockets. Without Redis they are off, and the app polls as usual.
+if REDIS_URL:
+    CHANNEL_LAYERS = {
+        "default": {
+            "BACKEND": "channels_redis.core.RedisChannelLayer",
+            "CONFIG": {
+                "hosts": [{"address": REDIS_URL, "socket_connect_timeout": 2}],
+                # So that a Redis can be shared with other apps
+                "prefix": "openladder:asgi",
+            },
+        }
+    }
+else:
+    # Publishing does nothing, and sockets close with 4503
+    CHANNEL_LAYERS = {}
+# Seconds between the server's pings on each socket
+LIVE_PING_INTERVAL = 25.0
+# Seconds before a socket is asked to reconnect, which checks its session again
+LIVE_MAX_AGE = 3600
 
 
 # Logging, to stdout only: the process manager or Docker collects it

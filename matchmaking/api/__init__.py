@@ -10,6 +10,9 @@ a missing or wrong token gets 403 `csrf_failed`. Errors use the shape described
 in `matchmaking.api.errors`.
 
 In debug mode, interactive docs are served at /api/v1/docs.
+
+The schema also describes the messages of the live-updates WebSocket
+(`matchmaking.live.events`), so that the frontend's types include them.
 """
 
 from django.conf import settings
@@ -18,8 +21,18 @@ from ninja import NinjaAPI
 from matchmaking.api import auth, games, matches, queueing, stats
 from matchmaking.api.errors import install_error_handlers
 from matchmaking.api.security import session_auth
+from matchmaking.live import events as live_events
 
-api = NinjaAPI(
+
+class OpenLadderAPI(NinjaAPI):
+    def get_openapi_schema(self, **kwargs):
+        schema = super().get_openapi_schema(**kwargs)
+        # No operation returns the WebSocket's messages, so Ninja wouldn't list them
+        schema["components"]["schemas"].update(live_events.openapi_components())
+        return schema
+
+
+api = OpenLadderAPI(
     title="OpenLadder API",
     version="1",
     auth=session_auth,

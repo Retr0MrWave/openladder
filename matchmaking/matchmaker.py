@@ -18,6 +18,7 @@ from django.db import transaction
 from django.db.models import Q
 from openskill.models import PlackettLuce
 
+from matchmaking import live
 from matchmaking.models import FormatHandicap, Game, Match, Queue, Rating, Score, Ticket
 from matchmaking.ratings import DEFAULT_MU, DEFAULT_SIGMA
 from matchmaking.validators import validate_match_format
@@ -360,6 +361,8 @@ def match_queue(queue: Queue) -> Match | None:
                 return None
             match = Match.objects.create(queue=queue, timestamp=now)
             create_scores(match, teams)
+            # "Match found", once the match is committed
+            live.notify_matchmaking([player.user.pk for team in teams for player in team])
     return match
 
 
@@ -384,14 +387,23 @@ def tick() -> list[Match]:
     return new_matches
 
 
-def expire_tickets() -> int:
+def expire_tickets() -> list[int]:
     """
     Delete the tickets without a heartbeat for `TICKET_EXPIRY`: searches
     abandoned so long ago that they would otherwise stay paused for good.
-    Returns how many there were.
+    Returns their players' ids, whose pages it tells.
     """
-    deleted, _ = Ticket.objects.filter(upd_timestamp__lt=datetime.now(UTC) - TICKET_EXPIRY).delete()
-    return deleted
+    with transaction.atomic():
+        # Locked, so that the tickets deleted are the ones read
+        expired = dict(
+            Ticket.objects.select_for_update()
+            .filter(upd_timestamp__lt=datetime.now(UTC) - TICKET_EXPIRY)
+            .values_list("pk", "user_id")
+        )
+        Ticket.objects.filter(pk__in=expired).delete()
+        owners = sorted(expired.values())
+        live.notify_matchmaking(owners)
+    return owners
 
 
 def update_ratings(match: Match) -> None:

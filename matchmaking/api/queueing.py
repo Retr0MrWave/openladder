@@ -10,7 +10,9 @@ it, or until the matchmaker expires it after `TICKET_EXPIRY`. A heartbeat never
 resumes a paused search.
 
 Every endpoint returns the same `MatchmakingStatusOut`, so the client can
-update its state from any response.
+update its state from any response. Starting, switching, resuming and stopping
+a search tell the user's other tabs and devices (`matchmaking.live`); a
+heartbeat changes nothing they show.
 """
 
 from datetime import datetime, timedelta
@@ -25,6 +27,7 @@ from ninja.errors import ValidationError
 from matchmaking.api.common import current_match, queue_ref
 from matchmaking.api.errors import error_responses, field_error
 from matchmaking.api.schemas import QueueRefOut
+from matchmaking.live import notify_matchmaking
 from matchmaking.matchmaker import KEEP_ALIVE_TIME
 from matchmaking.models import Queue, Rating, Ticket
 from matchmaking.ratings import DEFAULT_MU, DEFAULT_SIGMA
@@ -131,6 +134,7 @@ def join_queue(request: HttpRequest, payload: TicketIn):
             Ticket.objects.update_or_create(
                 user=me, defaults={"queue": queue, "timestamp": now, "upd_timestamp": now}
             )
+            notify_matchmaking([me.pk])
         Rating.objects.get_or_create(
             user=me, game=queue.game, defaults={"mu": DEFAULT_MU, "sigma": DEFAULT_SIGMA}
         )
@@ -147,7 +151,9 @@ def leave_queue(request: HttpRequest):
     """
     me = request.user
     with transaction.atomic():
-        Ticket.objects.filter(user=me).delete()
+        deleted, _ = Ticket.objects.filter(user=me).delete()
+        if deleted:
+            notify_matchmaking([me.pk])
     return matchmaking_status(me, timezone.now())
 
 
