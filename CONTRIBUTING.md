@@ -26,7 +26,9 @@ it.
 
 1. **Find or open an issue.** Work is tracked in GitHub issues and on the
    project board. For anything bigger than a small fix, comment on the issue
-   first so we can agree on an approach.
+   first so we can agree on an approach. A small fix (a typo, wording,
+   styling, a bug fix in one or two files) doesn't need an issue: describe
+   what was wrong in the pull request instead.
 2. **Branch from `main`** and keep the branch focused on one change.
 3. **Write tests** for new behaviour and bug fixes where practical. To test
    time-based logic, move the clock with
@@ -37,8 +39,8 @@ it.
 4. **Write clear commits.** Use a short imperative subject line ("Add queue
    timeout setting", not "added stuff"), and explain *why* in the body when it
    isn't obvious.
-5. **Open a pull request** that links the issue (`Closes #123`) and fill in
-   the template. Pull requests are squash-merged, so the PR title becomes the
+5. **Open a pull request** that links the issue (`Closes #123`), if there is
+   one, and fill in the template. Pull requests are squash-merged, so the PR title becomes the
    commit subject on `main`; write it the same way as a commit subject. The
    squashed commit's message is built from your commit messages, which keeps
    any `Co-authored-by` trailers.

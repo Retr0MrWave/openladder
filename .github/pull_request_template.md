@@ -1,6 +1,6 @@
 ## Summary
 
-<!-- What does this change, and why? Link the issue it resolves, e.g. "Closes #12". -->
+<!-- What does this change, and why? Link the issue it resolves, e.g. "Closes #12". A small fix without an issue says what was wrong instead. -->
 
 ## Testing
 
