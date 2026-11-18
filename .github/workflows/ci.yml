@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: astral-sh/setup-uv@v10.3.3
       - run: uv run ruff check --output-format=github .
       - run: uv run ruff format --check .
 
@@ -26,7 +26,7 @@ jobs:
       REDIS_URL: redis://127.0.0.1:9/0
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: astral-sh/setup-uv@v10.3.3
       - run: uv sync --locked
       - run: uv run manage.py check
       - run: uv run manage.py makemigrations --check --dry-run
@@ -60,7 +60,7 @@ jobs:
       REDIS_URL: redis://127.0.0.1:9/0
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: astral-sh/setup-uv@v10.3.3
       - run: uv sync --locked
       - run: uv run manage.py check
       - run: uv run manage.py migrate
@@ -105,7 +105,7 @@ jobs:
       REDIS_URL: redis://127.0.0.1:6379/0
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: astral-sh/setup-uv@v10.3.3
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: frontend/package.json
@@ -146,7 +146,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: astral-sh/setup-uv@v10.3.3
       - name: Write a throwaway .env
         run: |
           { echo "OPENLADDER_DOMAIN=localhost"
