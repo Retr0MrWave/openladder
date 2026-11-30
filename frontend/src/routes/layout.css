@@ -71,8 +71,6 @@
 	--color-medal-silver: var(--ol-medal-silver);
 	--color-medal-bronze: var(--ol-medal-bronze);
 	--color-on-medal: var(--ol-on-medal);
-	--color-wordmark-from: var(--ol-wordmark-from);
-	--color-wordmark-to: var(--ol-wordmark-to);
 }
 
 :root {
@@ -107,10 +105,6 @@
 	--ol-medal-silver: var(--color-zinc-300);
 	--ol-medal-bronze: var(--color-orange-300);
 	--ol-on-medal: var(--color-zinc-950);
-
-	/* The wordmark's gradient (bg-linear-to-r from-wordmark-from to-wordmark-to bg-clip-text) */
-	--ol-wordmark-from: var(--color-green-700);
-	--ol-wordmark-to: var(--color-sky-700);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -137,9 +131,6 @@
 		--ol-warning-soft: var(--color-amber-950);
 		--ol-warning-soft-ink: var(--color-amber-200);
 		--ol-focus: var(--color-teal-400);
-		/* The old site's logo gradient */
-		--ol-wordmark-from: #c2e59c;
-		--ol-wordmark-to: #64b3f4;
 	}
 }
 
