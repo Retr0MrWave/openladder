@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import type { UserOut } from '#lib/api/client.ts';
+	import type { CurrentUserOut } from '#lib/api/client.ts';
 	import { href } from '#lib/nav.ts';
 	import AccountMenu from './AccountMenu.svelte';
 	import { navItems } from './nav-items.ts';
 	import Wordmark from './Wordmark.svelte';
 
-	type Props = { user: UserOut };
+	type Props = { user: CurrentUserOut };
 
 	let { user }: Props = $props();
 

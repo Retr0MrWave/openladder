@@ -5,6 +5,7 @@
  * A spec that needs another builder writes it next to itself.
  */
 import type {
+	CurrentUserOut,
 	GameOut,
 	LeaderboardEntryOut,
 	LeaderboardPageOut,
@@ -37,10 +38,21 @@ export const aUser = (overrides: Partial<UserOut> = {}): UserOut => ({
 	...overrides
 });
 
-export const alice = aUser();
-export const bob = aUser({ id: 2, username: 'bob' });
-export const carol = aUser({ id: 3, username: 'carol' });
-export const dave = aUser({ id: 4, username: 'dave' });
+/** A user as login, registration and `GET /me` return them, which says if they are staff. */
+export const aCurrentUser = (overrides: Partial<CurrentUserOut> = {}): CurrentUserOut => ({
+	...aUser(),
+	is_staff: false,
+	...overrides
+});
+
+/** `user` as other users see them: without what only their own `GET /me` says. */
+export const userRef = ({ id, username }: UserOut): UserOut => ({ id, username });
+
+// As they sign in, so they work as `data.user` too. Builders that show them to others use `userRef`
+export const alice = aCurrentUser();
+export const bob = aCurrentUser({ id: 2, username: 'bob' });
+export const carol = aCurrentUser({ id: 3, username: 'carol' });
+export const dave = aCurrentUser({ id: 4, username: 'dave' });
 
 export const aQueue = (overrides: Partial<QueueOut> = {}): QueueOut => ({
 	id: 1,
@@ -113,7 +125,7 @@ function matchStatus(scores: (number | null)[], confirmed: string[], players: Us
 function aPlayer(user: UserOut, confirmed: string[], concluded: boolean, won: boolean): PlayerOut {
 	const rating_delta = won ? WINNER_DELTA : -WINNER_DELTA;
 	return {
-		user,
+		user: userRef(user),
 		score_confirmed: confirmed.includes(user.username),
 		...(concluded
 			? { rating_after: NEW_PLAYER_RATING + rating_delta, provisional: false, rating_delta }
@@ -206,7 +218,7 @@ export const aLeaderboardEntry = (
 	overrides: Partial<LeaderboardEntryOut> = {}
 ): LeaderboardEntryOut => ({
 	rank: 1,
-	user: alice,
+	user: userRef(alice),
 	rating: NEW_PLAYER_RATING,
 	provisional: false,
 	...overrides

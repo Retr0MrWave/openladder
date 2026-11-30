@@ -1,6 +1,6 @@
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
-import type { LiveServerMessage, UserOut } from '#lib/api/client.ts';
+import type { CurrentUserOut, LiveServerMessage, UserOut } from '#lib/api/client.ts';
 import { Session } from '#lib/stores/session.svelte.ts';
 import { alice, bob } from '#lib/testing/fixtures.ts';
 import { fakeEnv } from '#lib/testing/live.ts';
@@ -61,7 +61,7 @@ class FakeSocket implements SocketLike {
 const URL = 'ws://localhost/ws/v1/live';
 const offs: (() => void)[] = [];
 
-type SetupOptions = { user?: UserOut | null; random?: () => number };
+type SetupOptions = { user?: CurrentUserOut | null; random?: () => number };
 
 function setup({ user = alice, random = () => 0.5 }: SetupOptions = {}) {
 	const session = new Session();

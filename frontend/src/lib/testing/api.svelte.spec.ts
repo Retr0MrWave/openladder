@@ -12,6 +12,7 @@ import {
 	type MockResponse
 } from './api.ts';
 import {
+	aCurrentUser,
 	aGame,
 	aGameStats,
 	aHistoryPage,
@@ -161,7 +162,7 @@ describe('replies', () => {
 	it('ok() takes a status', async () => {
 		const server = mockApi();
 		document.cookie = 'csrftoken=abc; path=/';
-		server.on('post', '/api/v1/auth/register', () => ok(aUser(), 201));
+		server.on('post', '/api/v1/auth/register', () => ok(aCurrentUser(), 201));
 
 		const { response } = await api.POST('/api/v1/auth/register', {
 			body: { username: 'alice', password: 'secret' }

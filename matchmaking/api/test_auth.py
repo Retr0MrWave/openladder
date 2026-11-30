@@ -56,6 +56,8 @@ class AuthTestCase(TestCase):
     def setUpTestData(cls):
         cls.alice = make_user("alice", PASSWORD)
         cls.bob = make_user("bob", PASSWORD)
+        # What login and GET /me return for alice
+        cls.alice_out = {"id": cls.alice.pk, "username": "alice", "is_staff": False}
 
     def setUp(self):
         # Not logged in, with a valid CSRF token
@@ -78,7 +80,9 @@ class AuthTestCase(TestCase):
     def assert_logged_in_as(self, user, client=None):
         response = (client or self.client).get(ME_URL)
         self.assertEqual(response.status_code, HTTPStatus.OK)
-        self.assertEqual(response.json(), {"id": user.pk, "username": user.username})
+        self.assertEqual(
+            response.json(), {"id": user.pk, "username": user.username, "is_staff": user.is_staff}
+        )
 
     def assert_logged_out(self, client=None):
         response = (client or self.client).get(ME_URL)
@@ -149,7 +153,7 @@ class LoginTests(AuthTestCase):
         self.assertIsNone(self.alice.last_login)
         response = self.log_in("alice")
         self.assertEqual(response.status_code, HTTPStatus.OK)
-        self.assertEqual(response.json(), {"id": self.alice.pk, "username": "alice"})
+        self.assertEqual(response.json(), self.alice_out)
         self.assert_logged_in_as(self.alice)
         self.alice.refresh_from_db()
         self.assertIsNotNone(self.alice.last_login)
@@ -188,7 +192,7 @@ class LoginTests(AuthTestCase):
             with self.subTest(username=username):
                 response = self.log_in(username, client=csrf_client())
                 self.assertEqual(response.status_code, HTTPStatus.OK)
-                self.assertEqual(response.json(), {"id": self.alice.pk, "username": "alice"})
+                self.assertEqual(response.json(), self.alice_out)
 
     def test_registered_username_logs_in(self):
         # Whatever the account was registered with logs in to it
@@ -329,7 +333,7 @@ class RegisterTests(AuthTestCase):
         response = self.register("carol", "Strong-password-1")
         self.assertEqual(response.status_code, HTTPStatus.CREATED)
         carol = User.objects.get(username="carol")
-        self.assertEqual(response.json(), {"id": carol.pk, "username": "carol"})
+        self.assertEqual(response.json(), {"id": carol.pk, "username": "carol", "is_staff": False})
         self.assertTrue(carol.check_password("Strong-password-1"))
         self.assertTrue(carol.is_active)
         self.assertFalse(carol.is_staff)
@@ -521,7 +525,18 @@ class MeTests(AuthTestCase):
     def test_logged_in(self):
         response = csrf_client(self.alice).get(ME_URL)
         self.assertEqual(response.status_code, HTTPStatus.OK)
-        self.assertEqual(response.json(), {"id": self.alice.pk, "username": "alice"})
+        self.assertEqual(response.json(), self.alice_out)
+
+    def test_staff(self):
+        # Staff may open the admin, superuser or not; the app links to it
+        User.objects.filter(pk=self.alice.pk).update(is_staff=True)
+        response = csrf_client(self.alice).get(ME_URL)
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        self.assertEqual(response.json(), {**self.alice_out, "is_staff": True})
+
+        response = self.log_in("alice")
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        self.assertEqual(response.json(), {**self.alice_out, "is_staff": True})
 
     def test_anonymous(self):
         response = self.client.get(ME_URL)
@@ -634,10 +649,10 @@ class AuthOpenApiTests(TestCase):
         self.assertEqual(
             response_schema(CSRF_URL, "get", 200), {"$ref": "#/components/schemas/CsrfOut"}
         )
-        user_out = {"$ref": "#/components/schemas/UserOut"}
-        self.assertEqual(response_schema(LOGIN_URL, "post", 200), user_out)
-        self.assertEqual(response_schema(REGISTER_URL, "post", 201), user_out)
-        self.assertEqual(response_schema(ME_URL, "get", 200), user_out)
+        current_user_out = {"$ref": "#/components/schemas/CurrentUserOut"}
+        self.assertEqual(response_schema(LOGIN_URL, "post", 200), current_user_out)
+        self.assertEqual(response_schema(REGISTER_URL, "post", 201), current_user_out)
+        self.assertEqual(response_schema(ME_URL, "get", 200), current_user_out)
         self.assertNotIn("content", paths[LOGOUT_URL]["post"]["responses"][204])
         self.assertNotIn("requestBody", paths[LOGOUT_URL]["post"])
 
@@ -648,6 +663,7 @@ class AuthOpenApiTests(TestCase):
         schemas = self.schema["components"]["schemas"]
         for name, fields in {
             "CsrfOut": ["csrf_token"],
+            "CurrentUserOut": ["id", "username", "is_staff"],
             "LoginIn": ["username", "password"],
             "RegisterIn": ["username", "password"],
         }.items():

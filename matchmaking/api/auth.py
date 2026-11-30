@@ -55,6 +55,17 @@ class CsrfOut(Schema):
     csrf_token: str
 
 
+class CurrentUserOut(UserOut):
+    # Whether the user may open the admin, at /admin/. Only this schema says
+    # so: `UserOut`, which shows users to each other, doesn't reveal who is staff.
+    is_staff: bool
+
+
+def current_user(user) -> dict:
+    """The logged-in user as `CurrentUserOut`."""
+    return {**user_ref(user), "is_staff": user.is_staff}
+
+
 class LoginIn(Schema):
     username: str = Field(min_length=1)
     password: str = Field(min_length=1)
@@ -104,7 +115,7 @@ def get_csrf_token(request: HttpRequest):
     "/auth/login",
     auth=csrf_auth,
     throttle=FixedWindowThrottle("login"),
-    response={200: UserOut, **error_responses(400, 403, 422, 429)},
+    response={200: CurrentUserOut, **error_responses(400, 403, 422, 429)},
 )
 def log_in(request: HttpRequest, payload: LoginIn):
     """
@@ -127,7 +138,7 @@ def log_in(request: HttpRequest, payload: LoginIn):
             400, ErrorCode.invalid_credentials, "Your username and password didn't match."
         )
     login(request, user)
-    return user_ref(user)
+    return current_user(user)
 
 
 @router.post("/auth/logout", auth=csrf_auth, response={204: None, **error_responses(403)})
@@ -144,7 +155,7 @@ def log_out(request: HttpRequest):
     "/auth/register",
     auth=csrf_auth,
     throttle=FixedWindowThrottle("register"),
-    response={201: UserOut, **error_responses(403, 422, 429)},
+    response={201: CurrentUserOut, **error_responses(403, 422, 429)},
 )
 def register(request: HttpRequest, payload: RegisterIn):
     """
@@ -178,10 +189,10 @@ def register(request: HttpRequest, payload: RegisterIn):
         ) from None
 
     login(request, user)
-    return Status(201, user_ref(user))
+    return Status(201, current_user(user))
 
 
-@router.get("/me", response={200: UserOut, **error_responses(401)})
+@router.get("/me", response={200: CurrentUserOut, **error_responses(401)})
 def me(request: HttpRequest):
-    """The logged-in user."""
-    return user_ref(request.user)
+    """The logged-in user, and whether they may open the admin."""
+    return current_user(request.user)

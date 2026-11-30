@@ -40,7 +40,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserOut"
+                  "$ref": "#/components/schemas/CurrentUserOut"
                 }
               }
             }
@@ -149,7 +149,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserOut"
+                  "$ref": "#/components/schemas/CurrentUserOut"
                 }
               }
             }
@@ -217,7 +217,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserOut"
+                  "$ref": "#/components/schemas/CurrentUserOut"
                 }
               }
             }
@@ -233,7 +233,7 @@
             }
           }
         },
-        "description": "The logged-in user.",
+        "description": "The logged-in user, and whether they may open the admin.",
         "tags": [
           "auth"
         ],
@@ -1375,7 +1375,7 @@
         "title": "CsrfOut",
         "type": "object"
       },
-      "UserOut": {
+      "CurrentUserOut": {
         "properties": {
           "id": {
             "title": "Id",
@@ -1384,13 +1384,18 @@
           "username": {
             "title": "Username",
             "type": "string"
+          },
+          "is_staff": {
+            "title": "Is Staff",
+            "type": "boolean"
           }
         },
         "required": [
           "id",
-          "username"
+          "username",
+          "is_staff"
         ],
-        "title": "UserOut",
+        "title": "CurrentUserOut",
         "type": "object"
       },
       "ErrorCode": {
@@ -1888,6 +1893,24 @@
           "players"
         ],
         "title": "TeamOut",
+        "type": "object"
+      },
+      "UserOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username"
+        ],
+        "title": "UserOut",
         "type": "object"
       },
       "TeamNameIn": {
