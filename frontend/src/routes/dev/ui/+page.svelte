@@ -103,11 +103,7 @@
 			<p class="text-sm text-ink-muted">Secondary text</p>
 			<p class="text-5xl font-extrabold tabular-nums">11 – 7</p>
 			<p class="text-3xl font-bold tabular-nums md:text-4xl">1532</p>
-			<p
-				class="w-fit bg-linear-to-r from-wordmark-from to-wordmark-to bg-clip-text text-2xl font-bold tracking-tight text-transparent"
-			>
-				OpenLadder
-			</p>
+			<p class="text-2xl font-bold tracking-tight text-accent">OpenLadder</p>
 		</Card>
 	</section>
 
