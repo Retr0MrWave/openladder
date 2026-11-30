@@ -111,7 +111,7 @@ export interface paths {
         };
         /**
          * Me
-         * @description The logged-in user.
+         * @description The logged-in user, and whether they may open the admin.
          */
         get: operations["matchmaking_api_auth_me"];
         put?: never;
@@ -469,12 +469,14 @@ export interface components {
             /** Csrf Token */
             csrf_token: string;
         };
-        /** UserOut */
-        UserOut: {
+        /** CurrentUserOut */
+        CurrentUserOut: {
             /** Id */
             id: number;
             /** Username */
             username: string;
+            /** Is Staff */
+            is_staff: boolean;
         };
         /**
          * ErrorCode
@@ -633,6 +635,13 @@ export interface components {
             score: number | null;
             /** Players */
             players: components["schemas"]["PlayerOut"][];
+        };
+        /** UserOut */
+        UserOut: {
+            /** Id */
+            id: number;
+            /** Username */
+            username: string;
         };
         /** TeamNameIn */
         TeamNameIn: {
@@ -877,7 +886,7 @@ export interface components {
     pathItems: never;
 }
 export type CsrfOut = components['schemas']['CsrfOut'];
-export type UserOut = components['schemas']['UserOut'];
+export type CurrentUserOut = components['schemas']['CurrentUserOut'];
 export type ErrorCode = components['schemas']['ErrorCode'];
 export type ErrorOut = components['schemas']['ErrorOut'];
 export type FieldErrorOut = components['schemas']['FieldErrorOut'];
@@ -895,6 +904,7 @@ export type MatchOut = components['schemas']['MatchOut'];
 export type MatchStatus = components['schemas']['MatchStatus'];
 export type PlayerOut = components['schemas']['PlayerOut'];
 export type TeamOut = components['schemas']['TeamOut'];
+export type UserOut = components['schemas']['UserOut'];
 export type TeamNameIn = components['schemas']['TeamNameIn'];
 export type ScoresIn = components['schemas']['ScoresIn'];
 export type TeamScoreIn = components['schemas']['TeamScoreIn'];
@@ -956,7 +966,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserOut"];
+                    "application/json": components["schemas"]["CurrentUserOut"];
                 };
             };
             /** @description Bad Request */
@@ -1043,7 +1053,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserOut"];
+                    "application/json": components["schemas"]["CurrentUserOut"];
                 };
             };
             /** @description Forbidden */
@@ -1090,7 +1100,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserOut"];
+                    "application/json": components["schemas"]["CurrentUserOut"];
                 };
             };
             /** @description Unauthorized */

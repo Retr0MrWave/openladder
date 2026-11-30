@@ -2,12 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import '../../routes/layout.css';
-import type { FieldErrorOut, UserOut } from '#lib/api/client.ts';
+import type { CurrentUserOut, FieldErrorOut } from '#lib/api/client.ts';
 import { messages } from '#lib/api/messages.ts';
 import { session } from '#lib/stores/session.svelte.ts';
 import { deferred, mockApi, networkError, ok, problem } from '#lib/testing/api.ts';
 import { goto } from '#lib/testing/app-navigation.ts';
-import { aUser } from '#lib/testing/fixtures.ts';
+import { aCurrentUser } from '#lib/testing/fixtures.ts';
 import { toasts } from '#lib/ui/toast.svelte.ts';
 import RegisterForm from './RegisterForm.svelte';
 
@@ -17,7 +17,7 @@ vi.mock('$app/state', () => import('#lib/testing/app-state.svelte.ts'));
 const REGISTER = '/api/v1/auth/register';
 const HINT = 'Letters, digits and @ . + - _ only. Case-sensitive.';
 
-const erin = aUser({ id: 5, username: 'erin' });
+const erin = aCurrentUser({ id: 5, username: 'erin' });
 
 const username = () => page.getByRole('textbox', { name: 'Username' });
 const password = () => page.getByLabelText('Password', { exact: true });
@@ -297,7 +297,7 @@ describe('RegisterForm', () => {
 
 	it('sends one request for a double submit, and is busy meanwhile', async () => {
 		const server = mockApi();
-		const answer = deferred<UserOut>();
+		const answer = deferred<CurrentUserOut>();
 		server.on('post', REGISTER, answer.handler);
 		await mount();
 		await fillIn('erin', 'Tennis4ever');

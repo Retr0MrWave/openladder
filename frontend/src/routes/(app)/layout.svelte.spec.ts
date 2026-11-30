@@ -11,7 +11,7 @@ import { session } from '#lib/stores/session.svelte.ts';
 import { deferred, mockApi, networkError, ok, problem } from '#lib/testing/api.ts';
 import { goto, invalidate } from '#lib/testing/app-navigation.ts';
 import { resetAppState, setPage } from '#lib/testing/app-state.svelte.ts';
-import { alice, aQueueRef, aStatus, aTicket, aUser } from '#lib/testing/fixtures.ts';
+import { aCurrentUser, alice, aQueueRef, aStatus, aTicket } from '#lib/testing/fixtures.ts';
 import { advance, flush, type FakeSource } from '#lib/testing/live.ts';
 import { toasts } from '#lib/ui/toast.svelte.ts';
 import Layout from './+layout.svelte';
@@ -74,10 +74,10 @@ function mountWithFakeTime() {
 	return screen;
 }
 
-async function mount() {
-	session.signedIn(alice);
+async function mount(user = alice) {
+	session.signedIn(user);
 	const screen = await render(Layout, {
-		props: { data: { user: alice }, params: {}, children: content }
+		props: { data: { user }, params: {}, children: content }
 	});
 	await flush();
 	return screen;
@@ -273,7 +273,7 @@ describe('the shell', () => {
 		);
 		await page.viewport(320, 640);
 		document.documentElement.style.fontSize = '200%';
-		const user = aUser({ username: 'a-rather-long-username-indeed' });
+		const user = aCurrentUser({ username: 'a-rather-long-username-indeed' });
 		session.signedIn(user);
 		const screen = await render(Layout, {
 			props: { data: { user }, params: {}, children: content }
@@ -297,6 +297,18 @@ describe('the shell', () => {
 		await mount();
 		await page.getByRole('button', { name: 'alice, account menu' }).click();
 		await expect.element(page.getByText('Signed in as alice')).toBeVisible();
+		// Only staff can open the admin
+		expect(page.getByRole('link', { name: 'Admin' }).elements()).toHaveLength(0);
+	});
+
+	it('links staff to the admin from the account menu', async () => {
+		server();
+		await mount(aCurrentUser({ is_staff: true }));
+		await page.getByRole('button', { name: 'alice, account menu' }).click();
+		const admin = page.getByRole('link', { name: 'Admin' });
+		await expect.element(admin).toHaveAttribute('href', '/admin/');
+		// Django serves it, so the browser loads it rather than the app's router
+		await expect.element(admin).toHaveAttribute('rel', 'external');
 	});
 
 	it('links to the source code from the footer, not the account menu', async () => {

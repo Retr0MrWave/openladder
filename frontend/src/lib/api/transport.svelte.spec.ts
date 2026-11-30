@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deferred, mockApi, networkError, ok, problem, serverError } from '#lib/testing/api.ts';
-import { aStatus, aUser } from '#lib/testing/fixtures.ts';
+import { aCurrentUser, aStatus } from '#lib/testing/fixtures.ts';
 import { api, type GameOut } from './client.ts';
 import { run, type ApiResult } from './result.ts';
 import { onUnauthorized, readCsrfCookie, refreshCsrf } from './transport.ts';
@@ -41,7 +41,7 @@ describe('the CSRF token', () => {
 	it('is not sent with a GET', async () => {
 		setCookie('abc');
 		const server = mockApi();
-		server.on('get', '/api/v1/me', () => ok(aUser()));
+		server.on('get', '/api/v1/me', () => ok(aCurrentUser()));
 
 		await api.GET('/api/v1/me');
 
@@ -242,7 +242,7 @@ describe('the timeout', () => {
 	it('does not fire once the response has arrived', async () => {
 		vi.useFakeTimers();
 		const server = mockApi();
-		server.on('get', '/api/v1/me', () => ok(aUser()));
+		server.on('get', '/api/v1/me', () => ok(aCurrentUser()));
 
 		await api.GET('/api/v1/me');
 

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import '../../routes/layout.css';
-import type { UserOut } from '#lib/api/client.ts';
+import type { CurrentUserOut } from '#lib/api/client.ts';
 import { messages } from '#lib/api/messages.ts';
 import { session } from '#lib/stores/session.svelte.ts';
 import {
@@ -163,7 +163,7 @@ describe('LoginForm', () => {
 
 	it('shows the alert again for a second failure', async () => {
 		const server = mockApi();
-		const answer = deferred<UserOut>();
+		const answer = deferred<CurrentUserOut>();
 		server.on('post', LOGIN, () => problem(400, 'invalid_credentials'));
 		await mount();
 		await fillIn('alice', 'wrong');
@@ -248,7 +248,7 @@ describe('LoginForm', () => {
 
 	it('sends one request for a double submit, and is busy meanwhile', async () => {
 		const server = mockApi();
-		const answer = deferred<UserOut>();
+		const answer = deferred<CurrentUserOut>();
 		server.on('post', LOGIN, answer.handler);
 		await mount();
 		await fillIn('alice', 's3cret');

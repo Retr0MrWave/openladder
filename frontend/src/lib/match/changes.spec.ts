@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MatchOut } from '#lib/api/client.ts';
-import { aMatch, alice, aUser, bob, carol, dave } from '#lib/testing/fixtures.ts';
+import { aMatch, alice, aUser, bob, carol, dave, userRef } from '#lib/testing/fixtures.ts';
 import {
 	conflictNotice,
 	describeChanges,
@@ -45,7 +45,7 @@ describe('the result', () => {
 	});
 
 	it('names the reporter: the only player who has confirmed', () => {
-		expect(reporterOf(singles({ scores: [11, 7], confirmed: ['bob'] }))).toEqual(bob);
+		expect(reporterOf(singles({ scores: [11, 7], confirmed: ['bob'] }))).toEqual(userRef(bob));
 		expect(reporterOf(doubles({ scores: [11, 7], confirmed: ['bob', 'carol'] }))).toBeNull();
 		expect(reporterOf(singles())).toBeNull();
 	});

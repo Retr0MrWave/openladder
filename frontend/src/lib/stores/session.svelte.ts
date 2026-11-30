@@ -7,7 +7,7 @@
  */
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
-import { api as appApi, type ApiClient, type UserOut } from '#lib/api/client.ts';
+import { api as appApi, type ApiClient, type CurrentUserOut } from '#lib/api/client.ts';
 import { run, type ApiProblem, type ApiResult } from '#lib/api/result.ts';
 import { onUnauthorized } from '#lib/api/transport.ts';
 import { loginHref } from '#lib/nav.ts';
@@ -45,13 +45,13 @@ export function browserChannel(name: string): SessionChannel | null {
 }
 
 export class Session {
-	user = $state.raw<UserOut | null>(null);
+	user = $state.raw<CurrentUserOut | null>(null);
 	status = $state<SessionStatus>('unknown');
 
 	#api: ApiClient;
 	#channel: SessionChannel | null;
 	#reload: () => void;
-	#asking: Promise<UserOut | null> | null = null;
+	#asking: Promise<CurrentUserOut | null> | null = null;
 	#resets: (() => void)[] = [];
 	/** Goes up whenever the user changes, so an answer to an older question is ignored. */
 	#generation = 0;
@@ -76,13 +76,13 @@ export class Session {
 	 * admin login, another tab) is noticed. It rejects with the problem when the server can't say,
 	 * which must never look like "signed out".
 	 */
-	ensure(): Promise<UserOut | null> {
+	ensure(): Promise<CurrentUserOut | null> {
 		if (this.status === 'authenticated' && this.user) return Promise.resolve(this.user);
 		return (this.#asking ??= this.#askServer().finally(() => (this.#asking = null)));
 	}
 
 	/** After login or registration. Switching from another user resets every store. */
-	signedIn(user: UserOut) {
+	signedIn(user: CurrentUserOut) {
 		if (this.user && this.user.id !== user.id) this.#runResets();
 		this.#generation++;
 		this.user = user;
@@ -118,7 +118,7 @@ export class Session {
 		return () => void (this.#resets = this.#resets.filter((other) => other !== fn));
 	}
 
-	async #askServer(): Promise<UserOut | null> {
+	async #askServer(): Promise<CurrentUserOut | null> {
 		const generation = this.#generation;
 		const result = await run(this.#api.GET('/api/v1/me'));
 		// Signed in or out meanwhile: that is newer than this answer

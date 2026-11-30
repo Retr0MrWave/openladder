@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import type { UserOut } from '#lib/api/client.ts';
+	import type { CurrentUserOut } from '#lib/api/client.ts';
 	import { queue } from '#lib/stores/queue.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
 	import Dropdown from '#lib/ui/Dropdown.svelte';
@@ -10,7 +10,7 @@
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import SignOutDialog from './SignOutDialog.svelte';
 
-	type Props = { user: UserOut };
+	type Props = { user: CurrentUserOut };
 
 	let { user }: Props = $props();
 
@@ -19,6 +19,9 @@
 
 	const item =
 		'flex min-h-11 w-full items-center rounded-lg px-3 text-left font-medium hover:bg-surface-2';
+
+	// Django's admin, outside the app: `rel="external"` makes it a full page load
+	const ADMIN_URL = '/admin/';
 
 	function signOut() {
 		if (queue.phase === 'searching' || queue.phase === 'paused') confirming = true;
@@ -66,6 +69,9 @@
 		<p class="px-3 py-2 text-sm text-ink-muted">
 			Signed in as <span class="font-semibold wrap-break-word text-ink">{user.username}</span>
 		</p>
+		{#if user.is_staff}
+			<a href={ADMIN_URL} rel="external" class={item}>Admin</a>
+		{/if}
 		<button
 			type="button"
 			class={item}
