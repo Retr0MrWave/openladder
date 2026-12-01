@@ -3,7 +3,7 @@
 # migrations all run from it. compose.yaml builds it; docs/deployment.md explains the setup.
 
 # 1. The SvelteKit app (frontend/build/). No Node.js at runtime.
-FROM node:24-slim AS spa
+FROM node:25-slim AS spa
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
 # The pnpm version in package.json's packageManager field (Node.js 25+ no longer bundles Corepack)
@@ -17,7 +17,7 @@ ARG VITE_SOURCE_URL=""
 RUN pnpm build
 
 # 2. The Python app
-FROM python:3.14-slim-trixie
+FROM python:3.15-slim-trixie
 # The uv version that .pre-commit-config.yaml pins
 COPY --from=ghcr.io/astral-sh/uv:0.13.5 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
